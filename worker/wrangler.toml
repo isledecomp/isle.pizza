@@ -22,7 +22,7 @@ bucket_name = "isle"
 API_URL = "https://api.isle.pizza"
 
 [[env.production.routes]]
-pattern = "isle.pizza/memories"
+pattern = "isle.pizza/memories*"
 zone_name = "isle.pizza"
 
 [[env.production.routes]]
@@ -38,27 +38,27 @@ pattern = "isle.pizza/sitemap.xml"
 zone_name = "isle.pizza"
 
 [[env.production.routes]]
-pattern = "isle.pizza/read-me"
+pattern = "isle.pizza/read-me*"
 zone_name = "isle.pizza"
 
 [[env.production.routes]]
-pattern = "isle.pizza/configure"
+pattern = "isle.pizza/configure*"
 zone_name = "isle.pizza"
 
 [[env.production.routes]]
-pattern = "isle.pizza/free-stuff"
+pattern = "isle.pizza/free-stuff*"
 zone_name = "isle.pizza"
 
 [[env.production.routes]]
-pattern = "isle.pizza/save-editor"
+pattern = "isle.pizza/save-editor*"
 zone_name = "isle.pizza"
 
 [[env.production.routes]]
-pattern = "isle.pizza/multiplayer"
+pattern = "isle.pizza/multiplayer*"
 zone_name = "isle.pizza"
 
 [[env.production.routes]]
-pattern = "dev.isle.pizza/memories"
+pattern = "dev.isle.pizza/memories*"
 zone_name = "isle.pizza"
 
 [[env.production.routes]]
@@ -74,21 +74,21 @@ pattern = "dev.isle.pizza/sitemap.xml"
 zone_name = "isle.pizza"
 
 [[env.production.routes]]
-pattern = "dev.isle.pizza/read-me"
+pattern = "dev.isle.pizza/read-me*"
 zone_name = "isle.pizza"
 
 [[env.production.routes]]
-pattern = "dev.isle.pizza/configure"
+pattern = "dev.isle.pizza/configure*"
 zone_name = "isle.pizza"
 
 [[env.production.routes]]
-pattern = "dev.isle.pizza/free-stuff"
+pattern = "dev.isle.pizza/free-stuff*"
 zone_name = "isle.pizza"
 
 [[env.production.routes]]
-pattern = "dev.isle.pizza/save-editor"
+pattern = "dev.isle.pizza/save-editor*"
 zone_name = "isle.pizza"
 
 [[env.production.routes]]
-pattern = "dev.isle.pizza/multiplayer"
+pattern = "dev.isle.pizza/multiplayer*"
 zone_name = "isle.pizza"

@@ -305,6 +305,6 @@ export default {
 			return handleScene(sceneMatch[1], request, env);
 		}
 
-		return new Response('Not found', { status: 404 });
+		return fetch(request);
 	},
 };
