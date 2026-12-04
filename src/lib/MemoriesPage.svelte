@@ -224,7 +224,7 @@
             <div class="intro-steps">
                 <div class="intro-step">
                     <span class="step-num">1</span>
-                    <span class="step-text">Create or join an island from the <a href="#multiplayer">Multiplayer page</a></span>
+                    <span class="step-text">Create or join an island from the <a href="/multiplayer">Multiplayer page</a></span>
                 </div>
                 <div class="intro-step">
                     <span class="step-num">2</span>

@@ -1,26 +1,34 @@
 // Navigation utilities
 import { get } from 'svelte/store';
-import { currentPage, multiplayerRoom, scenePlayerEventId, scenePlayerData } from '../stores.js';
+import { currentPage, multiplayerRoom, scenePlayerEventId, scenePlayerData, SECTION_PAGES } from '../stores.js';
 import { toUrlSafeBase64 } from './base64.js';
 
+export function pageUrl(page, room = null) {
+    if (room) return '/#r/' + room;
+    if (page === 'main') return '/';
+    if (SECTION_PAGES.includes(page)) return '/' + page;
+    return '/#' + page;
+}
+
 export function navigateTo(page) {
+    if (page === 'multiplayer') return navigateToMultiplayer();
     if (get(currentPage) === page) return;
     currentPage.set(page);
-    history.pushState({ page, fromApp: true }, '', '#' + page);
+    history.pushState({ page, fromApp: true }, '', pageUrl(page));
 }
 
 export function navigateToRoom(name) {
     if (get(currentPage) === 'multiplayer' && get(multiplayerRoom) === name) return;
     multiplayerRoom.set(name);
     currentPage.set('multiplayer');
-    history.pushState({ page: 'multiplayer', room: name, fromApp: true }, '', '#r/' + name);
+    history.pushState({ page: 'multiplayer', room: name, fromApp: true }, '', pageUrl('multiplayer', name));
 }
 
 export function navigateToMultiplayer() {
     if (get(currentPage) === 'multiplayer' && get(multiplayerRoom) === null) return;
     multiplayerRoom.set(null);
     currentPage.set('multiplayer');
-    history.pushState({ page: 'multiplayer', fromApp: true }, '', '#multiplayer');
+    history.pushState({ page: 'multiplayer', fromApp: true }, '', pageUrl('multiplayer'));
 }
 
 export function navigateToLatestMemories() {

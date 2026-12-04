@@ -99,10 +99,13 @@ get_content_type() {
         wasm) echo "application/wasm" ;;
         webp) echo "image/webp" ;;
         png)  echo "image/png" ;;
+        jpg)  echo "image/jpeg" ;;
+        ico)  echo "image/x-icon" ;;
         svg)  echo "image/svg+xml" ;;
         gif)  echo "image/gif" ;;
         mp3)  echo "audio/mpeg" ;;
         pdf)  echo "application/pdf" ;;
+        txt)  echo "text/plain; charset=utf-8" ;;
         bin)  echo "application/octet-stream" ;;
         map)  echo "application/json" ;;
         *)    echo "application/octet-stream" ;;

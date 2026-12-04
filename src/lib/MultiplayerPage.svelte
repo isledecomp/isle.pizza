@@ -179,7 +179,7 @@
         launchGame();
     }
 
-    $: roomShareUrl = `${window.location.origin}${window.location.pathname}#r/${roomName}`;
+    $: roomShareUrl = `${window.location.origin}/#r/${roomName}`;
 
     onDestroy(() => {
         stopPolling();
@@ -290,7 +290,7 @@
                             </svg>
                         </div>
                         <div class="mp-feature-text">
-                            <strong><a href="#memories" class="mp-feature-link">Nick Brick's Memories</a></strong>
+                            <strong><a href="/#memories" class="mp-feature-link">Nick Brick's Memories</a></strong>
                             <span>Trigger 300+ original animations together. Fill actor roles and watch scenes play out.</span>
                         </div>
                     </div>

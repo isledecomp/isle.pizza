@@ -1,7 +1,8 @@
 <script>
     import { onMount } from 'svelte';
     import { computePosition, flip, shift, offset } from '@floating-ui/dom';
-    import { currentPage, debugEnabled, gameRunning, multiplayerRoom, scenePlayerEventId, scenePlayerData, matchPathRoute, parseRoute, tryDecodeSceneData, initialInvalidRoom } from './stores.js';
+    import { currentPage, debugEnabled, gameRunning, multiplayerRoom, scenePlayerEventId, scenePlayerData, matchPathRoute, parseRoute, isHashRoute, pageForLink, tryDecodeSceneData, initialInvalidRoom } from './stores.js';
+    import { navigateTo, pageUrl } from './core/navigation.js';
     import { showToast } from './core/toast.js';
     import { registerServiceWorker, checkCacheStatus, requestPersistentStorage } from './core/service-worker.js';
     import { setupCanvasEvents } from './core/emscripten.js';
@@ -87,6 +88,20 @@
         }
     }
 
+    function setupInternalLinks() {
+        document.addEventListener('click', (e) => {
+            if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+            const link = e.target.closest?.('a[href]');
+            if (!link || (link.target && link.target !== '_self') || link.hasAttribute('download')) return;
+            const url = new URL(link.href);
+            if (url.origin !== window.location.origin || url.search) return;
+            const page = pageForLink(url);
+            if (!page) return;
+            e.preventDefault();
+            navigateTo(page);
+        });
+    }
+
     onMount(async () => {
         // Disable browser's automatic scroll restoration
         if ('scrollRestoration' in history) {
@@ -114,11 +129,15 @@
         // Setup global tooltip positioning
         setupTooltips();
 
+        // Keep same-site page links inside the app
+        setupInternalLinks();
+
         // Initialize history state based on current page
         const initialPath = window.location.pathname;
         const initialHash = window.location.hash;
         const state = { page: $currentPage };
-        const pathRoute = matchPathRoute(initialPath);
+        const hashRoute = isHashRoute(initialHash);
+        const pathRoute = hashRoute ? null : matchPathRoute(initialPath);
 
         if (pathRoute) {
             Object.assign(state, pathRoute);
@@ -127,9 +146,12 @@
         }
 
         if (initialInvalidRoom) {
-            history.replaceState(state, '', '#multiplayer');
+            history.replaceState(state, '', pageUrl('multiplayer'));
         } else if (pathRoute) {
             history.replaceState(state, '', initialPath);
+        } else if (hashRoute) {
+            history.replaceState({ page: 'main' }, '', '/');
+            history.pushState({ ...state, fromApp: true }, '', pageUrl(state.page, state.room));
         } else if (initialHash) {
             history.replaceState({ page: 'main' }, '', window.location.pathname);
             history.pushState({ ...state, fromApp: true }, '', initialHash);

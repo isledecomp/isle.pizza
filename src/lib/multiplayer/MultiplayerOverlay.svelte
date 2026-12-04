@@ -154,7 +154,7 @@
     }
 
     async function handleShare() {
-        const url = `${window.location.origin}${window.location.pathname}#r/${$multiplayerRoom}`;
+        const url = `${window.location.origin}/#r/${$multiplayerRoom}`;
         if (navigator.share && matchMedia('(pointer: coarse)').matches) {
             try {
                 await navigator.share({ text: "Let's play LEGO Island together!", url });
