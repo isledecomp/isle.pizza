@@ -406,7 +406,7 @@
                 <img src="images/callfail.webp" alt="" class="scene-error-image" />
                 <p class="scene-error-title">{error}</p>
                 <p class="scene-error-message">This memory may have been deleted or the link could be invalid. Try browsing existing memories or create new ones by playing with others!</p>
-                <a href="#memories" class="scene-error-back" onclick={e => { e.preventDefault(); navigateTo('memories'); }}>Back to Memories</a>
+                <a href="/#memories" class="scene-error-back" onclick={e => { e.preventDefault(); navigateTo('memories'); }}>Back to Memories</a>
             </div>
         {:else if $currentPage === 'scene-player'}
             <canvas bind:this={canvasEl} class="scene-canvas" class:dimmed={loading || audioBlocked}></canvas>

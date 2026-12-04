@@ -4,8 +4,8 @@ workbox.setConfig({
     modulePathPrefix: '/workbox/'
 });
 
-const { precacheAndRoute, cleanupOutdatedCaches } = workbox.precaching;
-const { registerRoute } = workbox.routing;
+const { precacheAndRoute, cleanupOutdatedCaches, createHandlerBoundToURL } = workbox.precaching;
+const { registerRoute, NavigationRoute } = workbox.routing;
 const { Strategy } = workbox.strategies;
 const { CacheableResponsePlugin } = workbox.cacheableResponse;
 const { RangeRequestsPlugin } = workbox.rangeRequests;
@@ -13,6 +13,10 @@ const { RangeRequestsPlugin } = workbox.rangeRequests;
 const precacheManifest = self.__WB_MANIFEST;
 precacheAndRoute(precacheManifest);
 cleanupOutdatedCaches();
+
+registerRoute(new NavigationRoute(createHandlerBoundToURL('/index.html'), {
+    allowlist: [/^\/(read-me|configure|free-stuff|save-editor|multiplayer)$/],
+}));
 
 const retiredGameFilesCacheName = 'isle-retired-game-files';
 const gameBuildFile = /^\/isle(\.[0-9a-f]{12})?\.(js|wasm)$/;

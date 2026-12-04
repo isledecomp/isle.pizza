@@ -62,7 +62,7 @@
         <img class="hero-avatar" src="images/nick_closeup.webp" alt="Nick Brick" />
         <div class="hero-text">
             <h1>Latest Memories</h1>
-            <p class="hero-subtitle">Players across the island are reenacting animations together in multiplayer. Here are the most recent ones. Want to start collecting your own? Visit <a href="#memories" onclick={handleMemoriesLink}>Nick Brick's Memories</a> to learn more.</p>
+            <p class="hero-subtitle">Players across the island are reenacting animations together in multiplayer. Here are the most recent ones. Want to start collecting your own? Visit <a href="/#memories" onclick={handleMemoriesLink}>Nick Brick's Memories</a> to learn more.</p>
         </div>
     </div>
 

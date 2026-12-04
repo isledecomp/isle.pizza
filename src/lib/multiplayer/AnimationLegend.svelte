@@ -6,7 +6,7 @@
     <div class="legend-body">
         <div class="legend-header">
             <img class="legend-avatar" src="images/infoface.webp" alt="Infomaniac" />
-            <span class="legend-intro">Animations are scenes you perform with other players. Completed ones are saved to <a href="#memories" target="_blank" class="legend-link">Nick Brick's Memories</a> &mdash; the progress bar tracks your area completion.</span>
+            <span class="legend-intro">Animations are scenes you perform with other players. Completed ones are saved to <a href="/#memories" target="_blank" class="legend-link">Nick Brick's Memories</a> &mdash; the progress bar tracks your area completion.</span>
         </div>
 
         <div class="legend-section desktop-only">

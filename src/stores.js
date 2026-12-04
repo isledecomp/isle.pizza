@@ -11,6 +11,19 @@ const PAGE_MAP = {
     '#memories': 'memories'
 };
 
+export const SECTION_PAGES = ['read-me', 'configure', 'free-stuff', 'save-editor', 'multiplayer'];
+
+export function isHashRoute(hash) {
+    return hash.startsWith('#r/') || hash in PAGE_MAP;
+}
+
+export function pageForLink(url) {
+    if (url.hash) return PAGE_MAP[url.hash] || null;
+    if (url.pathname === '/') return 'main';
+    const page = url.pathname.slice(1);
+    return SECTION_PAGES.includes(page) ? page : null;
+}
+
 // Parse a hash string into { page, room, invalidRoom }
 function parseHash(hash) {
     if (hash.startsWith('#r/')) {
@@ -23,9 +36,11 @@ function parseHash(hash) {
     return { page: PAGE_MAP[hash] || 'main', room: null };
 }
 
-// Match a pathname against /memory/:id or /scene/:encoded path routes.
-// Returns { eventId } or { sceneData } on match, null otherwise.
+// Match a pathname against section pages, /memories, /memory/:id or /scene/:encoded path routes.
+// Returns { page }, { latestMemories }, { eventId } or { sceneData } on match, null otherwise.
 export function matchPathRoute(path) {
+    const page = path.slice(1);
+    if (SECTION_PAGES.includes(page)) return { page };
     if (path === '/memories') return { latestMemories: true };
     const memoryMatch = path.match(/^\/memory\/([A-Za-z0-9_-]+)$/);
     if (memoryMatch) return { eventId: memoryMatch[1] };
@@ -37,12 +52,14 @@ export function matchPathRoute(path) {
 // Parse the full URL (pathname + hash) into route state
 export function parseRoute() {
     if (typeof window === 'undefined') return { page: 'main', room: null };
+    if (isHashRoute(window.location.hash)) return parseHash(window.location.hash);
     const match = matchPathRoute(window.location.pathname);
     if (match) {
+        if (match.page) return { page: match.page, room: null };
         if (match.latestMemories) return { page: 'latest-memories', room: null };
         return { page: 'scene-player', room: null, ...match };
     }
-    return parseHash(window.location.hash);
+    return { page: 'main', room: null };
 }
 
 // Page navigation - initialize from URL to prevent flicker on reload

@@ -91,6 +91,38 @@ function injectOgTags(html: string, title: string, description: string, url: str
 	return html;
 }
 
+const SECTION_PAGES: Record<string, { title: string; description: string }> = {
+	'/read-me': {
+		title: 'Read Me',
+		description: 'How LEGO Island ended up in your browser, what you need to play, answers to common questions and the original game manual.',
+	},
+	'/configure': {
+		title: 'Configure',
+		description: 'Set up LEGO Island your way: language, resolution, widescreen, controls, sound and offline play.',
+	},
+	'/free-stuff': {
+		title: 'Free Stuff',
+		description: 'The making-of documentary, the soundtrack, the original poster, fan projects and more for LEGO Island fans.',
+	},
+	'/save-editor': {
+		title: 'Save Editor',
+		description: 'Open your LEGO Island save and change your name, high scores, vehicles, plants, buildings and the color of the sky.',
+	},
+	'/multiplayer': {
+		title: 'Multiplayer',
+		description: 'Visit LEGO Island with friends. Start your own island, invite people over and act out scenes from the game together.',
+	},
+};
+
+const LATEST_MEMORIES_DESCRIPTION = 'The latest scenes players have acted out together on their islands.';
+
+function setRobots(html: string, content: string): string {
+	return html.replace(
+		/(<meta\s+name="robots"\s+content=")[^"]*(")/,
+		`$1${content}$2`
+	);
+}
+
 function getR2Prefix(request: Request): string {
 	const hostname = new URL(request.url).hostname;
 	return hostname.startsWith('dev.') ? 'dev/' : '';
@@ -104,7 +136,7 @@ async function getIndexHtml(request: Request, env: Env): Promise<string> {
 }
 
 async function handleMemory(eventId: string, request: Request, env: Env): Promise<Response> {
-	const html = await getIndexHtml(request, env);
+	const html = setRobots(await getIndexHtml(request, env), 'noindex, follow');
 
 	try {
 		const apiRes = await fetch(`${env.API_URL}/api/memory/${encodeURIComponent(eventId)}`);
@@ -135,7 +167,7 @@ async function handleMemory(eventId: string, request: Request, env: Env): Promis
 }
 
 async function handleScene(encoded: string, request: Request, env: Env): Promise<Response> {
-	const html = await getIndexHtml(request, env);
+	const html = setRobots(await getIndexHtml(request, env), 'noindex, follow');
 
 	try {
 		const json = fromUrlSafeBase64(encoded);
@@ -169,8 +201,8 @@ async function handleLatestMemories(request: Request, env: Env): Promise<Respons
 	html = injectOgTags(
 		html,
 		'Latest Memories',
-		'The most recent animations reenacted by players across all LEGO Islands.',
-		url.href
+		LATEST_MEMORIES_DESCRIPTION,
+		url.origin + url.pathname
 	);
 	const origin = url.origin;
 
@@ -195,7 +227,7 @@ async function handleLatestMemories(request: Request, env: Env): Promise<Respons
 				return `<li><a href="${url}"><strong>${title}</strong><br>${desc}</a></li>`;
 			}).join('\n');
 
-			const ssrBlock = `<div id="ssr-latest-memories" style="display:none" aria-hidden="true"><h1>Latest Memories</h1><p>The most recent animations reenacted by players across all LEGO Islands.</p><ol>${items}</ol></div>`;
+			const ssrBlock = `<div id="ssr-latest-memories" style="display:none" aria-hidden="true"><h1>Latest Memories</h1><p>${LATEST_MEMORIES_DESCRIPTION}</p><ol>${items}</ol></div>`;
 			html = html.replace('</body>', `${ssrBlock}\n</body>`);
 		}
 	} catch {
@@ -210,54 +242,39 @@ async function handleLatestMemories(request: Request, env: Env): Promise<Respons
 	});
 }
 
-async function handleSitemap(request: Request, env: Env): Promise<Response> {
-	const origin = new URL(request.url).origin;
+async function handleSection(page: { title: string; description: string }, request: Request, env: Env): Promise<Response> {
+	const html = await getIndexHtml(request, env);
+	const url = new URL(request.url);
 
-	try {
-		const apiRes = await fetch(`${env.API_URL}/api/sitemap`);
-		if (!apiRes.ok) {
-			return new Response('Failed to fetch sitemap data', { status: 502 });
-		}
+	return new Response(injectOgTags(html, page.title, page.description, url.origin + url.pathname), {
+		headers: {
+			'content-type': 'text/html; charset=utf-8',
+			'cache-control': 'no-cache',
+		},
+	});
+}
 
-		const data = await apiRes.json() as {
-			entries: Array<{ event_id: string; completed_at: number }>;
-		};
+function handleSitemap(request: Request): Response {
+	const origin = escapeHtml(new URL(request.url).origin);
+	const paths = ['/', ...Object.keys(SECTION_PAGES), '/memories'];
 
-		const urls: string[] = [
+	const xml = [
+		`<?xml version="1.0" encoding="UTF-8"?>`,
+		`<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">`,
+		...paths.flatMap(path => [
 			`  <url>`,
-			`    <loc>${escapeHtml(origin)}/</loc>`,
+			`    <loc>${origin}${path}</loc>`,
 			`  </url>`,
-			`  <url>`,
-			`    <loc>${escapeHtml(origin)}/memories</loc>`,
-			`  </url>`,
-		];
+		]),
+		`</urlset>`,
+	].join('\n');
 
-		for (const entry of data.entries) {
-			const lastmod = new Date(entry.completed_at * 1000).toISOString().split('T')[0];
-			urls.push(
-				`  <url>`,
-				`    <loc>${escapeHtml(origin)}/memory/${escapeHtml(entry.event_id)}</loc>`,
-				`    <lastmod>${lastmod}</lastmod>`,
-				`  </url>`,
-			);
-		}
-
-		const xml = [
-			`<?xml version="1.0" encoding="UTF-8"?>`,
-			`<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">`,
-			...urls,
-			`</urlset>`,
-		].join('\n');
-
-		return new Response(xml, {
-			headers: {
-				'content-type': 'application/xml; charset=utf-8',
-				'cache-control': 'public, max-age=3600',
-			},
-		});
-	} catch {
-		return new Response('Failed to generate sitemap', { status: 500 });
-	}
+	return new Response(xml, {
+		headers: {
+			'content-type': 'application/xml; charset=utf-8',
+			'cache-control': 'public, max-age=3600',
+		},
+	});
 }
 
 export default {
@@ -266,7 +283,12 @@ export default {
 		const path = url.pathname;
 
 		if (path === '/sitemap.xml') {
-			return handleSitemap(request, env);
+			return handleSitemap(request);
+		}
+
+		const section = SECTION_PAGES[path];
+		if (section) {
+			return handleSection(section, request, env);
 		}
 
 		if (path === '/memories') {
