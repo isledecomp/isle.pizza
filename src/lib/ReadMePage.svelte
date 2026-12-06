@@ -1,3 +1,16 @@
+<script module>
+    const tabs = [
+        { id: 'about', label: 'About', icon: 'images/register.webp' },
+        { id: 'system', label: 'System', icon: 'images/sysinfo.webp' },
+        { id: 'faq', label: 'FAQ', icon: 'images/getinfo.webp' },
+        { id: 'changelog', label: 'Changelog', icon: 'images/callfail.webp' },
+        { id: 'manual', label: 'Manual', icon: 'images/bonus.webp' },
+        { id: 'voices', label: 'Voices', icon: 'images/send.webp' }
+    ];
+
+    export const preloadImages = tabs.map(tab => tab.icon);
+</script>
+
 <script>
     import BackButton from './BackButton.svelte';
     import Accordion from './Accordion.svelte';
@@ -10,15 +23,6 @@
         activeTab = 'about';
         openItem = null;
     }
-
-    const tabs = [
-        { id: 'about', label: 'About', icon: 'images/register.webp' },
-        { id: 'system', label: 'System', icon: 'images/sysinfo.webp' },
-        { id: 'faq', label: 'FAQ', icon: 'images/getinfo.webp' },
-        { id: 'changelog', label: 'Changelog', icon: 'images/callfail.webp' },
-        { id: 'manual', label: 'Manual', icon: 'images/bonus.webp' },
-        { id: 'voices', label: 'Voices', icon: 'images/send.webp' }
-    ];
 
     const faqItems = [
         { id: 'faq1', question: 'Is this the same game as the original?', answer: `<p>This is a complete port of the original 1997 PC game — the core gameplay is identical. You can select from multiple languages, including both the 1.0 and 1.1 versions of English, from the Configure page before starting.</p><p>On top of that, this version includes enhancements like widescreen support, improved controls, many bug fixes from the decompilation project, and the ability to run at your display's maximum resolution (even 4K!). Check out the <a href="/configure">Configure</a> page to see what's possible.</p>` },
