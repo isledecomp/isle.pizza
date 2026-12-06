@@ -4,6 +4,8 @@
     import { AnimationTitles, AnimationObjectIds } from './multiplayer/animationCatalog.js';
     import { ActorDisplayNames } from '../core/savegame/actorConstants.js';
     import { navigateTo, encodeSceneData, formatDateTime } from '../core/navigation.js';
+    import { setPageMeta } from '../core/page-meta.js';
+    import { pageTitle } from '../core/page-titles.js';
     import { API_URL } from '../core/config.js';
     import { getWdb } from '../core/wdbCache.js';
     import { getSIReader, decodeAnimIndex } from '../core/formats/SIParser.js';
@@ -39,7 +41,6 @@
     let seeking = false;
     let wasPlayingBeforeSeek = false;
     let audioBlocked = false;
-    let metaUrlsChanged = false;
 
     $: if ($currentPage === 'scene-player') {
         startLoad();
@@ -50,12 +51,6 @@
     }
 
     onDestroy(cleanup);
-
-    function updateMetaUrls(url) {
-        document.querySelector('link[rel="canonical"]')?.setAttribute('href', url);
-        document.querySelector('meta[property="og:url"]')?.setAttribute('content', url);
-        document.querySelector('meta[name="twitter:url"]')?.setAttribute('content', url);
-    }
 
     function cleanup() {
         loadGeneration++;
@@ -77,10 +72,6 @@
         sceneTimestamp = null;
         loadedFromServer = false;
         audioBlocked = false;
-        if (metaUrlsChanged) {
-            updateMetaUrls(window.location.origin + '/');
-            metaUrlsChanged = false;
-        }
     }
 
     function startLoad() {
@@ -374,9 +365,8 @@
     }
 
     // Keep canonical / OG meta in sync so native share uses the correct URL
-    $: if (shareUrl) {
-        updateMetaUrls(shareUrl);
-        metaUrlsChanged = true;
+    $: if ($currentPage === 'scene-player') {
+        setPageMeta(shareUrl ? pageTitle(title) : __HOME_TITLE__, shareUrl || window.location.origin + window.location.pathname);
     }
 </script>
 

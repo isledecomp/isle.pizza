@@ -1,9 +1,11 @@
+import { readFileSync } from 'fs';
 import { defineConfig } from 'vite';
 import { svelte } from '@sveltejs/vite-plugin-svelte';
 import siteConfig from './site.config.js';
 
 const buildTime = new Date().toISOString().replace('T', ' ').replace(/\.\d{3}Z$/, ' UTC');
 const buildVersion = process.env.BUILD_VERSION || null;
+const homeTitle = readFileSync(new URL('./index.html', import.meta.url), 'utf8').match(/<title>([^<]*)<\/title>/)[1];
 
 export default defineConfig(({ mode }) => ({
   plugins: [svelte()],
@@ -11,7 +13,8 @@ export default defineConfig(({ mode }) => ({
     __BUILD_TIME__: mode === 'development' ? null : JSON.stringify(buildTime),
     __BUILD_VERSION__: mode === 'development' ? null : JSON.stringify(buildVersion),
     __RELAY_URL__: JSON.stringify(siteConfig.relayUrl),
-    __API_URL__: JSON.stringify(siteConfig.apiUrl)
+    __API_URL__: JSON.stringify(siteConfig.apiUrl),
+    __HOME_TITLE__: JSON.stringify(homeTitle)
   },
   worker: {
     rollupOptions: {

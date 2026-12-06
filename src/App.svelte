@@ -10,6 +10,7 @@
     import { initCloudSync } from './core/cloud-sync.js';
     import { initAuth } from './core/auth.js';
     import { initThumbnails } from './core/thumbnails.js';
+    import { initPageMeta } from './core/page-meta.js';
     import TopContent from './lib/TopContent.svelte';
     import AccountIndicator from './lib/AccountIndicator.svelte';
     import MemoriesPage from './lib/MemoriesPage.svelte';
@@ -158,6 +159,8 @@
         } else {
             history.replaceState(state, '', window.location.pathname);
         }
+
+        initPageMeta();
 
         // Show error toast if initial URL had an invalid room
         if (initialInvalidRoom) {
