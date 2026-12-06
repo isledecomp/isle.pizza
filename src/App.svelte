@@ -15,9 +15,9 @@
     import AccountIndicator from './lib/AccountIndicator.svelte';
     import MemoriesPage from './lib/MemoriesPage.svelte';
     import Controls from './lib/Controls.svelte';
-    import ReadMePage from './lib/ReadMePage.svelte';
+    import ReadMePage, { preloadImages as readMeImages } from './lib/ReadMePage.svelte';
     import ConfigurePage from './lib/ConfigurePage.svelte';
-    import FreeStuffPage from './lib/FreeStuffPage.svelte';
+    import FreeStuffPage, { preloadImages as freeStuffImages } from './lib/FreeStuffPage.svelte';
     import SaveEditorPage from './lib/SaveEditorPage.svelte';
     import MultiplayerPage from './lib/MultiplayerPage.svelte';
     import UpdatePopup from './lib/UpdatePopup.svelte';
@@ -103,7 +103,17 @@
         });
     }
 
+    const preloadedImages = [];
+    let openedPages = new Set([$currentPage]);
+    $: if (!openedPages.has($currentPage)) openedPages = new Set(openedPages).add($currentPage);
+
     onMount(async () => {
+        for (const src of [...readMeImages, ...freeStuffImages]) {
+            const image = new Image();
+            image.src = src;
+            preloadedImages.push(image);
+        }
+
         // Disable browser's automatic scroll restoration
         if ('scrollRestoration' in history) {
             history.scrollRestoration = 'manual';
@@ -215,13 +225,17 @@
         <Controls />
     </div>
     <div class="page-wrapper" class:active={$currentPage === 'read-me'}>
-        <ReadMePage />
+        {#if openedPages.has('read-me')}
+            <ReadMePage />
+        {/if}
     </div>
     <div class="page-wrapper" class:active={$currentPage === 'configure'}>
         <ConfigurePage />
     </div>
     <div class="page-wrapper" class:active={$currentPage === 'free-stuff'}>
-        <FreeStuffPage />
+        {#if openedPages.has('free-stuff')}
+            <FreeStuffPage />
+        {/if}
     </div>
     <div class="page-wrapper" class:active={$currentPage === 'save-editor'}>
         <SaveEditorPage />

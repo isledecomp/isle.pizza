@@ -1,3 +1,9 @@
+<script module>
+    const congratsImage = 'images/congrats.webp';
+
+    export const preloadImages = [congratsImage];
+</script>
+
 <script>
     import BackButton from './BackButton.svelte';
 
@@ -26,7 +32,7 @@
         <div class="resource-list">
             <div class="quote-panel">
                 <div class="quote-panel-art">
-                    <img src="images/congrats.webp" alt="LEGO Island characters celebrating">
+                    <img src={congratsImage} alt="LEGO Island characters celebrating">
                 </div>
                 <blockquote class="quote-panel-content">
                     <p>"In November of 2010, after all was said and done, I started getting emails from a few kids
