@@ -39,6 +39,7 @@
     let seeking = false;
     let wasPlayingBeforeSeek = false;
     let audioBlocked = false;
+    let metaUrlsChanged = false;
 
     $: if ($currentPage === 'scene-player') {
         startLoad();
@@ -76,7 +77,10 @@
         sceneTimestamp = null;
         loadedFromServer = false;
         audioBlocked = false;
-        updateMetaUrls(window.location.origin + '/');
+        if (metaUrlsChanged) {
+            updateMetaUrls(window.location.origin + '/');
+            metaUrlsChanged = false;
+        }
     }
 
     function startLoad() {
@@ -372,6 +376,7 @@
     // Keep canonical / OG meta in sync so native share uses the correct URL
     $: if (shareUrl) {
         updateMetaUrls(shareUrl);
+        metaUrlsChanged = true;
     }
 </script>
 
