@@ -1,5 +1,7 @@
 // Service Worker registration and messaging
+import { get } from 'svelte/store';
 import { showUpdatePopup, installState, swRegistration } from '../stores.js';
+import { settings, getSiFiles } from './settings.js';
 
 let downloaderWorker = null;
 
@@ -44,8 +46,8 @@ export async function registerServiceWorker() {
 
 function handleServiceWorkerMessage(event) {
     const { action, language, isInstalled, success, missingFiles } = event.data;
-    const languageSelect = document.getElementById('language-select');
-    if (language && languageSelect && language !== languageSelect.value) return;
+    const state = get(settings);
+    if (language && state && language !== state.Language) return;
 
     switch (action) {
         case 'cache_status':
@@ -72,30 +74,14 @@ function handleServiceWorkerMessage(event) {
 export function checkCacheStatus() {
     if (!navigator.serviceWorker.controller) return;
 
-    const languageSelect = document.getElementById('language-select');
-    const hdTextures = document.getElementById('check-hd-textures');
-    const hdMusic = document.getElementById('check-hd-music');
-    const widescreenBgs = document.getElementById('check-widescreen-bgs');
-    const badEnding = document.getElementById('check-ending');
-    const rabbits = document.getElementById('check-rabbits');
-
-    const siFiles = getSiFilesForCache(hdMusic, widescreenBgs, badEnding, rabbits);
+    const state = get(settings);
 
     navigator.serviceWorker.controller.postMessage({
         action: 'check_cache_status',
-        language: languageSelect?.value || 'en',
-        hdTextures: hdTextures?.checked || false,
-        siFiles
+        language: state?.Language || 'en',
+        hdTextures: state?.['Texture Loader'] || false,
+        siFiles: state ? getSiFiles(state) : []
     });
-}
-
-export function getSiFilesForCache(hdMusic, widescreenBgs, badEnding, rabbits) {
-    const siFiles = [];
-    if (hdMusic?.checked) siFiles.push('/LEGO/extra/hdmusic.si');
-    if (widescreenBgs?.checked) siFiles.push('/LEGO/extra/widescreen.si');
-    if (badEnding?.checked) siFiles.push('/LEGO/extra/badend.si');
-    if (rabbits?.checked) siFiles.push('/LEGO/extra/rabbits.si');
-    return siFiles;
 }
 
 export async function startInstall(missingFiles, language) {

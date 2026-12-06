@@ -1,11 +1,12 @@
 // Emscripten-related functions for game launching and canvas events
+import { get } from 'svelte/store';
 import { gameRunning, debugUIVisible, multiplayerPlayerCount, thirdPersonEnabled, showNameBubbles, allowCustomize, connectionStatus, animationState, gameCrashed } from '../stores.js';
 import { recordCompletion } from './memories.js';
 import { pauseInstallAudio } from './audio.js';
 import { API_URL } from './config.js';
 import { readBinaryFile, CONFIG_FILE } from './opfs.js';
+import { settings, WEBGL_RENDERER } from './settings.js';
 
-const DEFAULT_RENDERER = "0 0x682656f3 0x0 0x0 0x4000000"; // WebGL default
 let progressUpdates = 0;
 
 export async function launchGame() {
@@ -22,8 +23,8 @@ export async function launchGame() {
         window.Module.arguments.length = 0;
     }
 
-    const rendererSelect = document.getElementById('renderer-select');
-    const rendererValue = rendererSelect ? rendererSelect.value : DEFAULT_RENDERER;
+    const state = get(settings);
+    const rendererValue = state ? state['3D Device ID'] : WEBGL_RENDERER;
 
     startGame(rendererValue);
 }

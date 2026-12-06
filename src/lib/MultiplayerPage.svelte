@@ -9,7 +9,8 @@
     import { navigateToRoom } from '../core/navigation.js';
     import { generateRoomName } from '../core/room-names.js';
     import { launchGame } from '../core/emscripten.js';
-    import { saveConfigFromDOM, getOpfsRoot } from '../core/opfs.js';
+    import { getOpfsRoot } from '../core/opfs.js';
+    import { saveSettings } from '../core/settings.js';
     import { showToast } from '../core/toast.js';
     import { ActorInfoInit } from '../core/savegame/actorConstants.js';
     import ShareLinkButton from './ShareLinkButton.svelte';
@@ -175,7 +176,7 @@
     async function handleRunGame() {
         if (!roomName) return;
         const actorName = ActorInfoInit[selectedActorIndex].name;
-        await saveConfigFromDOM({ room: roomName, relayUrl: RELAY_URL, actor: actorName });
+        await saveSettings({ silent: true, multiplayer: { room: roomName, relayUrl: RELAY_URL, actor: actorName } });
         launchGame();
     }
 

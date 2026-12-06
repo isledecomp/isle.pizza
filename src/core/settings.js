@@ -1,0 +1,265 @@
+// Game settings: the values written to isle.ini, loaded from OPFS at startup.
+// The Configure page is a view of this store; everything else reads from it.
+import { writable, get } from 'svelte/store';
+import { opfsDisabled, configVersion } from '../stores.js';
+import { getOpfsRoot, getFileHandle, writeTextFile, CONFIG_FILE } from './opfs.js';
+import { getMsaaSamples, getMaxAnisotropy } from './webgl.js';
+
+export const SOFTWARE_RENDERER = '0 0x682656f3 0x0 0x0 0x2000000';
+export const WEBGL_RENDERER = '0 0x682656f3 0x0 0x0 0x4000000';
+
+const LANGUAGES = ['da', 'el', 'en', 'eo', 'fr', 'de', 'it', 'jp', 'ko', 'pt', 'ru', 'es'];
+
+export const EXTRAS = [
+    'Texture Loader',
+    'HD Music',
+    'HD Audio',
+    'Widescreen Backgrounds',
+    'Outro FMV',
+    'Extended Bad Ending FMV',
+    'Rabbits',
+    'Third Person Camera'
+];
+
+export const settings = writable(null);
+
+let fields = null;
+let resolveReady;
+export const settingsReady = new Promise(resolve => { resolveReady = resolve; });
+
+function anisotropyOptions(maxAnisotropy) {
+    const options = ['1'];
+    for (let i = 2; i <= maxAnisotropy; i *= 2) {
+        options.push(String(i));
+    }
+    return options;
+}
+
+function anisotropyDefault(maxAnisotropy) {
+    const preferred = String(Math.min(maxAnisotropy, 16));
+    return anisotropyOptions(maxAnisotropy).includes(preferred) ? preferred : '1';
+}
+
+// The isle.ini keys in the order they are written.
+export function getFields() {
+    if (!fields) {
+        const msaa = getMsaaSamples();
+        const anisotropy = getMaxAnisotropy();
+        const touch = window.matchMedia('(any-pointer: coarse)').matches;
+        fields = [
+            { name: 'Language', kind: 'choice', options: LANGUAGES, initial: 'en' },
+            { name: 'Original Aspect Ratio', kind: 'choice', options: ['1', '0'], initial: '1' },
+            { name: 'Original Resolution', kind: 'choice', options: ['1', '0'], initial: '1' },
+            { name: 'Island Quality', kind: 'choice', options: ['0', '1', '2'], initial: '2' },
+            { name: 'Island Texture', kind: 'choice', options: ['0', '1'], initial: '1' },
+            { name: 'Max LOD', kind: 'range', min: 0, max: 6, step: 0.1, decimals: 1, initial: '3.6' },
+            { name: 'Max Allowed Extras', kind: 'range', min: 5, max: 40, step: 1, decimals: 0, initial: '20' },
+            { name: '3D Device ID', kind: 'choice', options: [SOFTWARE_RENDERER, WEBGL_RENDERER], initial: WEBGL_RENDERER },
+            { name: 'Transition Type', kind: 'choice', options: ['1', '2', '3', '4', '5'], initial: '3' },
+            { name: 'Lighting Model', kind: 'choice', options: ['0', '1'], initial: '0' },
+            { name: 'Render Style', kind: 'choice', options: ['0', '1'], initial: '1' },
+            msaa && { name: 'MSAA', kind: 'choice', options: ['1', ...msaa.map(String)], initial: '1' },
+            anisotropy && { name: 'Anisotropic', kind: 'choice', options: anisotropyOptions(anisotropy), initial: anisotropyDefault(anisotropy) },
+            touch && { name: 'Touch Scheme', kind: 'choice', options: ['0', '1', '2'], initial: '2' },
+            { name: 'Haptic', kind: 'checkbox', initial: true },
+            { name: 'WASD', kind: 'checkbox', initial: false },
+            { name: 'Active in Background', kind: 'checkbox', initial: false },
+            { name: 'Music', kind: 'checkbox', initial: true },
+            { name: '3DSound', kind: 'checkbox', initial: true }
+        ].filter(Boolean);
+    }
+    return fields;
+}
+
+function defaultSettings() {
+    const state = {};
+    for (const field of getFields()) {
+        state[field.name] = field.initial;
+    }
+    for (const name of EXTRAS) {
+        state[name] = false;
+    }
+    return state;
+}
+
+// A value from isle.ini that the Configure page could not show keeps the
+// current setting; ranges are clamped and rounded to their step.
+function normalize(field, current, value) {
+    switch (field.kind) {
+        case 'checkbox':
+            return value === 'YES';
+        case 'choice':
+            return field.options.includes(value) ? value : current;
+        case 'range': {
+            const number = value === '' ? NaN : Number(value);
+            if (!Number.isFinite(number)) return current;
+            const clamped = Math.min(field.max, Math.max(field.min, number));
+            const stepped = field.min + Math.round((clamped - field.min) / field.step) * field.step;
+            return String(Number(stepped.toFixed(field.decimals)));
+        }
+    }
+    return current;
+}
+
+function parseIni(text) {
+    const config = {};
+    for (const line of text.split('\n')) {
+        if (line.startsWith('[') || !line.includes('=')) continue;
+        const [key, ...valueParts] = line.split('=');
+        config[key.trim()] = valueParts.join('=').trim();
+    }
+    return config;
+}
+
+function applyIni(state, text) {
+    const config = parseIni(text);
+    const next = { ...state };
+    const byName = Object.fromEntries(getFields().map(field => [field.name, field]));
+
+    for (const key in config) {
+        const value = config[key];
+
+        if (key === 'files') {
+            next['HD Music'] = value.includes('hdmusic.si');
+            next['Widescreen Backgrounds'] = value.includes('widescreen.si');
+            next['Extended Bad Ending FMV'] = value.includes('badend.si');
+            next['Rabbits'] = value.includes('rabbits.si');
+            continue;
+        }
+
+        if (key === 'directives') {
+            next['Outro FMV'] = value.includes('intro:3');
+            continue;
+        }
+
+        if (key === 'Language') {
+            next['HD Audio'] = value === 'eo';
+        }
+
+        if (byName[key]) {
+            next[key] = normalize(byName[key], next[key], value);
+        } else if (EXTRAS.includes(key)) {
+            next[key] = value === 'YES';
+        }
+    }
+
+    return next;
+}
+
+export function getSiFiles(state) {
+    const siFiles = [];
+    if (state['HD Music']) siFiles.push('/LEGO/extra/hdmusic.si');
+    if (state['Widescreen Backgrounds']) siFiles.push('/LEGO/extra/widescreen.si');
+    if (state['Extended Bad Ending FMV']) siFiles.push('/LEGO/extra/badend.si');
+    if (state['Rabbits']) siFiles.push('/LEGO/extra/rabbits.si');
+    return siFiles;
+}
+
+function serializeSettings(state, multiplayer = null) {
+    let iniContent = '[isle]\n';
+
+    for (const field of getFields()) {
+        const value = state[field.name];
+        const text = field.kind === 'checkbox' ? (value ? 'YES' : 'NO') : value;
+        iniContent += `${field.name}=${text}\n`;
+    }
+
+    iniContent += '[extensions]\n';
+    iniContent += `Texture Loader=${state['Texture Loader'] ? 'YES' : 'NO'}\n`;
+    iniContent += `Multiplayer=${multiplayer ? 'YES' : 'NO'}\n`;
+    iniContent += `Third Person Camera=${state['Third Person Camera'] ? 'YES' : 'NO'}\n`;
+
+    const siFiles = getSiFiles(state);
+    const outroFmv = state['Outro FMV'];
+
+    if (siFiles.length > 0 || outroFmv) {
+        iniContent += 'SI Loader=YES\n';
+        iniContent += '[si loader]\n';
+    }
+
+    if (siFiles.length > 0) {
+        iniContent += `files=${siFiles.join(',')}\n`;
+    }
+
+    if (outroFmv) {
+        const directives = [
+            'FullScreenMovie:\\lego\\scripts\\intro:3',
+            'Disable3d:\\lego\\scripts\\credits:499',
+            'Prepend:\\lego\\scripts\\intro:3:\\lego\\scripts\\credits:499',
+            'RemoveWith:\\lego\\scripts\\credits:499:\\lego\\scripts\\intro:3'
+        ];
+        iniContent += `directives=${directives.join(',\\\n')}\n`;
+    }
+
+    if (multiplayer) {
+        iniContent += '[multiplayer]\n';
+        iniContent += `relay url=${multiplayer.relayUrl}\n`;
+        iniContent += `room=${multiplayer.room}\n`;
+        if (multiplayer.actor) {
+            iniContent += `actor=${multiplayer.actor}\n`;
+        }
+    }
+
+    return iniContent;
+}
+
+async function readIni() {
+    const handle = await getFileHandle(CONFIG_FILE, false);
+    if (!handle) return null;
+    const file = await handle.getFile();
+    return (await file.text()) || null;
+}
+
+async function writeSettings(silent, multiplayer) {
+    const iniContent = serializeSettings(get(settings), multiplayer);
+    const result = await writeTextFile(CONFIG_FILE, iniContent, silent);
+    if (result) {
+        window.dispatchEvent(new CustomEvent('opfs-config-written', {
+            detail: { iniText: iniContent }
+        }));
+    }
+    return result;
+}
+
+export async function saveSettings({ silent = false, multiplayer = null } = {}) {
+    await settingsReady;
+    return writeSettings(silent, multiplayer);
+}
+
+export async function reloadSettings() {
+    try {
+        const text = await readIni();
+        if (text) settings.update(state => applyIni(state, text));
+    } catch (e) {
+        console.error('Config read failed, keeping existing data:', e);
+    }
+}
+
+export async function initSettings() {
+    settings.set(defaultSettings());
+
+    const root = await getOpfsRoot();
+    if (!root) {
+        opfsDisabled.set(true);
+    } else {
+        try {
+            const text = await readIni();
+            if (text) {
+                settings.update(state => applyIni(state, text));
+            } else {
+                // Save defaults silently (no toast on initial creation)
+                await writeSettings(true, null);
+            }
+        } catch (e) {
+            // Read error — do NOT overwrite config with defaults
+            console.error('Config read failed, keeping existing data:', e);
+        }
+    }
+
+    resolveReady();
+
+    // Cloud sync rewrote isle.ini; take its values on top of the current ones.
+    configVersion.subscribe(version => {
+        if (version && !get(opfsDisabled)) reloadSettings();
+    });
+}
