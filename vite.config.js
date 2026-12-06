@@ -34,9 +34,9 @@ export default defineConfig(({ mode }) => ({
         pluginTimings: false
       },
       output: {
-        entryFileNames: 'app.js',
+        entryFileNames: 'app.[hash].js',
         chunkFileNames: '[name].js',
-        assetFileNames: '[name][extname]'
+        assetFileNames: '[name].[hash][extname]'
       }
     }
   },
