@@ -1,6 +1,7 @@
 import AnimationTitles from '../../src/data/animation-titles.json';
 import ActorDisplayNames from '../../src/data/actor-display-names.json';
 import { fromUrlSafeBase64 } from '../../src/core/base64.js';
+import { SECTION_PAGE_META, LATEST_MEMORIES_META, pageTitle } from '../../src/core/page-titles.js';
 
 interface Env {
 	ASSETS: R2Bucket;
@@ -48,7 +49,7 @@ function injectOgTags(html: string, title: string, description: string, url: str
 	const safeTitle = escapeHtml(title);
 	const safeDesc = escapeHtml(description);
 	const safeUrl = escapeHtml(url);
-	const fullTitle = `${safeTitle} — LEGO® Island`;
+	const fullTitle = pageTitle(safeTitle);
 
 	html = html.replace(/<title>[^<]*<\/title>/, `<title>${fullTitle}</title>`);
 
@@ -91,30 +92,7 @@ function injectOgTags(html: string, title: string, description: string, url: str
 	return html;
 }
 
-const SECTION_PAGES: Record<string, { title: string; description: string }> = {
-	'/read-me': {
-		title: 'Read Me',
-		description: 'How LEGO Island ended up in your browser, what you need to play, answers to common questions and the original game manual.',
-	},
-	'/configure': {
-		title: 'Configure',
-		description: 'Set up LEGO Island your way: language, resolution, widescreen, controls, sound and offline play.',
-	},
-	'/free-stuff': {
-		title: 'Free Stuff',
-		description: 'The making-of documentary, the soundtrack, the original poster, fan projects and more for LEGO Island fans.',
-	},
-	'/save-editor': {
-		title: 'Save Editor',
-		description: 'Open your LEGO Island save and change your name, high scores, vehicles, plants, buildings and the color of the sky.',
-	},
-	'/multiplayer': {
-		title: 'Multiplayer',
-		description: 'Visit LEGO Island with friends. Start your own island, invite people over and act out scenes from the game together.',
-	},
-};
-
-const LATEST_MEMORIES_DESCRIPTION = 'The latest scenes players have acted out together on their islands.';
+const SECTION_PAGES: Record<string, { title: string; description: string }> = SECTION_PAGE_META;
 
 function setRobots(html: string, content: string): string {
 	return html.replace(
@@ -200,8 +178,8 @@ async function handleLatestMemories(request: Request, env: Env): Promise<Respons
 
 	html = injectOgTags(
 		html,
-		'Latest Memories',
-		LATEST_MEMORIES_DESCRIPTION,
+		LATEST_MEMORIES_META.title,
+		LATEST_MEMORIES_META.description,
 		url.origin + url.pathname
 	);
 	const origin = url.origin;
@@ -227,7 +205,7 @@ async function handleLatestMemories(request: Request, env: Env): Promise<Respons
 				return `<li><a href="${url}"><strong>${title}</strong><br>${desc}</a></li>`;
 			}).join('\n');
 
-			const ssrBlock = `<div id="ssr-latest-memories" style="display:none" aria-hidden="true"><h1>Latest Memories</h1><p>${LATEST_MEMORIES_DESCRIPTION}</p><ol>${items}</ol></div>`;
+			const ssrBlock = `<div id="ssr-latest-memories" style="display:none" aria-hidden="true"><h1>${LATEST_MEMORIES_META.title}</h1><p>${LATEST_MEMORIES_META.description}</p><ol>${items}</ol></div>`;
 			html = html.replace('</body>', `${ssrBlock}\n</body>`);
 		}
 	} catch {
