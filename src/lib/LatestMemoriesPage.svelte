@@ -1,3 +1,7 @@
+<script module>
+    export const preloadImages = ['images/nick_closeup.webp'];
+</script>
+
 <script>
     import { actorThumbnails, latestMemoriesCache } from '../core/thumbnails.js';
     import { AnimationTitles } from './multiplayer/animationCatalog.js';
