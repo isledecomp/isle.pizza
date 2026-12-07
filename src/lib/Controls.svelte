@@ -1,15 +1,15 @@
 <script>
     import { showGoodbyePopup } from '../stores.js';
     import { launchGame } from '../core/emscripten.js';
-    import { navigateTo } from '../core/navigation.js';
+    import { pageUrl } from '../core/navigation.js';
     import { saveSettings } from '../core/settings.js';
     import ImageButton from './ImageButton.svelte';
 
     const buttons = [
         { id: 'run-game-btn', off: 'images/run_game_off.webp', on: 'images/run_game_on.webp', alt: 'Run Game', width: 135, height: 164, action: handleRunGame },
-        { id: 'configure-btn', off: 'images/configure_off.webp', on: 'images/configure_on.webp', alt: 'Configure', width: 130, height: 147, action: () => navigateTo('configure') },
-        { id: 'free-stuff-btn', off: 'images/free_stuff_off.webp', on: 'images/free_stuff_on.webp', alt: 'Free Stuff', width: 134, height: 149, action: () => navigateTo('free-stuff') },
-        { id: 'read-me-btn', off: 'images/read_me_off.webp', on: 'images/read_me_on.webp', alt: 'Read Me', width: 134, height: 149, action: () => navigateTo('read-me') },
+        { id: 'configure-btn', off: 'images/configure_off.webp', on: 'images/configure_on.webp', alt: 'Configure', width: 130, height: 147, href: pageUrl('configure') },
+        { id: 'free-stuff-btn', off: 'images/free_stuff_off.webp', on: 'images/free_stuff_on.webp', alt: 'Free Stuff', width: 134, height: 149, href: pageUrl('free-stuff') },
+        { id: 'read-me-btn', off: 'images/read_me_off.webp', on: 'images/read_me_on.webp', alt: 'Read Me', width: 134, height: 149, href: pageUrl('read-me') },
         { id: 'cancel-btn', off: 'images/cancel_off.webp', on: 'images/cancel_on.webp', alt: 'Cancel', width: 93, height: 145, action: () => showGoodbyePopup.set(true) }
     ];
 
@@ -28,6 +28,7 @@
             alt={btn.alt}
             width={btn.width}
             height={btn.height}
+            href={btn.href}
             onclick={btn.action}
         />
     {/each}

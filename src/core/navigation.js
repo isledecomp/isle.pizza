@@ -6,6 +6,7 @@ import { toUrlSafeBase64 } from './base64.js';
 export function pageUrl(page, room = null) {
     if (room) return '/#r/' + room;
     if (page === 'main') return '/';
+    if (page === 'latest-memories') return '/memories';
     if (SECTION_PAGES.includes(page)) return '/' + page;
     return '/#' + page;
 }
@@ -29,12 +30,6 @@ export function navigateToMultiplayer() {
     multiplayerRoom.set(null);
     currentPage.set('multiplayer');
     history.pushState({ page: 'multiplayer', fromApp: true }, '', pageUrl('multiplayer'));
-}
-
-export function navigateToLatestMemories() {
-    if (get(currentPage) === 'latest-memories') return;
-    currentPage.set('latest-memories');
-    history.pushState({ page: 'latest-memories', fromApp: true }, '', '/memories');
 }
 
 export function navigateToMemory(eventId) {
