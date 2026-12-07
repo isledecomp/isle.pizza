@@ -1,3 +1,7 @@
+<script module>
+    export const preloadImages = ['images/shark.webp', 'images/install_off.webp', 'images/uninstall_off.webp'];
+</script>
+
 <script>
     import { onMount } from 'svelte';
 

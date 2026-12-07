@@ -1,3 +1,18 @@
+<script module>
+    import { showToast } from '../core/toast.js';
+
+    export const preloadImages = ['images/multi.webp'];
+
+    const BROWSER_GRACE_MS = 300;
+    const browserGraceStart = performance.now();
+
+    // Check if we were reloaded after a room-full rejection
+    if (sessionStorage.getItem('mp-rejected')) {
+        sessionStorage.removeItem('mp-rejected');
+        setTimeout(() => showToast('Island is full', { error: true, duration: 3000 }), 0);
+    }
+</script>
+
 <script>
     import { onMount, onDestroy } from 'svelte';
     import { flip } from 'svelte/animate';
@@ -11,7 +26,6 @@
     import { launchGame } from '../core/emscripten.js';
     import { getOpfsRoot } from '../core/opfs.js';
     import { saveSettings } from '../core/settings.js';
-    import { showToast } from '../core/toast.js';
     import { ActorInfoInit } from '../core/savegame/actorConstants.js';
     import ShareLinkButton from './ShareLinkButton.svelte';
 
@@ -48,16 +62,10 @@
     let browserFetching = false;
     let browserPollInterval = null;
     let browserInitialized = false;
-    let showBrowserRows = false;
-    let browserGraceTimeout = setTimeout(() => { showBrowserRows = true; }, 300);
+    const browserGraceLeft = Math.max(0, BROWSER_GRACE_MS - (performance.now() - browserGraceStart));
+    let showBrowserRows = browserGraceLeft === 0;
+    let browserGraceTimeout = browserGraceLeft > 0 ? setTimeout(() => { showBrowserRows = true; }, browserGraceLeft) : null;
 
-    // Check if we were reloaded after a room-full rejection
-    {
-        if (sessionStorage.getItem('mp-rejected')) {
-            sessionStorage.removeItem('mp-rejected');
-            setTimeout(() => showToast('Island is full', { error: true, duration: 3000 }), 0);
-        }
-    }
 
     onMount(async () => {
         const root = await getOpfsRoot();

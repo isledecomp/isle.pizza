@@ -1,5 +1,9 @@
+<script module>
+    export const preloadImages = ['images/save.webp', 'images/callfail.webp', 'images/register.webp'];
+</script>
+
 <script>
-    import { onMount, onDestroy } from 'svelte';
+    import { onMount } from 'svelte';
     import BackButton from './BackButton.svelte';
     import OpfsDisabledBanner from './OpfsDisabledBanner.svelte';
     import Carousel from './Carousel.svelte';
@@ -10,13 +14,13 @@
     import ActorEditor from './save-editor/ActorEditor.svelte';
     import PlantEditor from './save-editor/PlantEditor.svelte';
     import BuildingEditor from './save-editor/BuildingEditor.svelte';
-    import { fetchBitmapAsURL } from '../core/assetLoader.js';
+    import { characterIcons } from '../core/character-icons.js';
     import { saveEditorState, currentPage, opfsDisabled, savesVersion } from '../stores.js';
     import { getOpfsRoot } from '../core/opfs.js';
     import { listSaveSlots, updateSaveSlot, updatePlayerName } from '../core/savegame/index.js';
     import { Actor, ActorNames } from '../core/savegame/constants.js';
 
-    let loading = true;
+    let loading = !$opfsDisabled;
     let error = null;
     let slots = [];
     let selectedSlot = null;
@@ -55,11 +59,6 @@
     // Character/Act state
     let currentAct = 0;
     let actorId = 1;
-
-    // Character icons — loaded from SI file bitmaps
-    const iconNames = ['pepper', 'mama', 'papa', 'nick', 'laura'];
-    let characterIcons = {};
-    let iconUrls = [];
 
     // Carousel state (bound from Carousel component)
     let carouselHasDragged = false;
@@ -109,29 +108,6 @@
         if (!root) {
             opfsDisabled.set(true);
             loading = false;
-            return;
-        }
-
-        await loadSlots();
-
-        // Load character icons from SI file in background
-        const urls = await Promise.all(iconNames.flatMap(name => [
-            fetchBitmapAsURL(name),
-            fetchBitmapAsURL(`${name}-selected`)
-        ]));
-        iconUrls = urls;
-        characterIcons = {
-            [Actor.PEPPER]: { normal: urls[0], selected: urls[1] },
-            [Actor.MAMA]: { normal: urls[2], selected: urls[3] },
-            [Actor.PAPA]: { normal: urls[4], selected: urls[5] },
-            [Actor.NICK]: { normal: urls[6], selected: urls[7] },
-            [Actor.LAURA]: { normal: urls[8], selected: urls[9] }
-        };
-    });
-
-    onDestroy(() => {
-        for (const url of iconUrls) {
-            if (url) URL.revokeObjectURL(url);
         }
     });
 
@@ -349,9 +325,9 @@
                                 class:selected={selectedSlot === slot.slotNumber}
                                 onclick={() => handleSlotSelect(slot.slotNumber)}
                             >
-                                {#if characterIcons[slot.header?.actorId]?.selected}
+                                {#if $characterIcons[slot.header?.actorId]?.selected}
                                     <img
-                                        src={characterIcons[slot.header?.actorId].selected}
+                                        src={$characterIcons[slot.header?.actorId].selected}
                                         alt={ActorNames[slot.header?.actorId] || 'Character'}
                                         class="slot-character-icon"
                                         draggable="false"
@@ -439,11 +415,11 @@
                                                 onclick={() => handleActorSelect(actor.id)}
                                                 title={actor.name}
                                             >
-                                                {#if characterIcons[actor.id]}
+                                                {#if $characterIcons[actor.id]}
                                                     <img
                                                         src={actorId === actor.id
-                                                            ? characterIcons[actor.id].selected
-                                                            : characterIcons[actor.id].normal}
+                                                            ? $characterIcons[actor.id].selected
+                                                            : $characterIcons[actor.id].normal}
                                                         alt={actor.name}
                                                     />
                                                 {/if}

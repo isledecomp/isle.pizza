@@ -1,3 +1,7 @@
+<script module>
+    export const preloadImages = ['images/nick_closeup.webp'];
+</script>
+
 <script>
     import { memoryUnlocks, memoryCompletions } from '../stores.js';
     import { buildingThumbnails, actorThumbnails } from '../core/thumbnails.js';

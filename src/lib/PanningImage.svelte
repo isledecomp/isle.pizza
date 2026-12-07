@@ -1,3 +1,9 @@
+<script module>
+    // Pan on the page's clock, so the image is where it would have been had
+    // it been shown since startup.
+    const panStart = performance.now();
+</script>
+
 <script>
     import { onMount, onDestroy } from 'svelte';
 
@@ -8,13 +14,11 @@
 
     let imgEl;
     let animationId;
-    let startTime = null;
 
     function animate(timestamp) {
         if (!imgEl) return;
-        if (startTime === null) startTime = timestamp;
 
-        const elapsed = (timestamp - startTime) / 1000;
+        const elapsed = Math.max(0, timestamp - panStart) / 1000;
         // Ping-pong: 0→1→0 over `duration` seconds
         const phase = (elapsed % duration) / duration;
         const pct = phase < 0.5

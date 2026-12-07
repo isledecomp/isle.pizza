@@ -1,7 +1,8 @@
 <script>
     import { onMount } from 'svelte';
     import { computePosition, flip, shift, offset } from '@floating-ui/dom';
-    import { currentPage, debugEnabled, gameRunning, multiplayerRoom, scenePlayerEventId, scenePlayerData, matchPathRoute, parseRoute, isHashRoute, pageForLink, tryDecodeSceneData, initialInvalidRoom } from './stores.js';
+    import { get } from 'svelte/store';
+    import { currentPage, debugEnabled, gameRunning, multiplayerRoom, opfsDisabled, scenePlayerEventId, scenePlayerData, matchPathRoute, parseRoute, isHashRoute, pageForLink, tryDecodeSceneData, initialInvalidRoom } from './stores.js';
     import { navigateTo, pageUrl } from './core/navigation.js';
     import { showToast } from './core/toast.js';
     import { registerServiceWorker, checkCacheStatus, requestPersistentStorage } from './core/service-worker.js';
@@ -12,21 +13,22 @@
     import { initThumbnails } from './core/thumbnails.js';
     import { initPageMeta } from './core/page-meta.js';
     import { initSettings } from './core/settings.js';
+    import { loadCharacterIcons } from './core/character-icons.js';
     import TopContent from './lib/TopContent.svelte';
     import AccountIndicator from './lib/AccountIndicator.svelte';
-    import MemoriesPage from './lib/MemoriesPage.svelte';
+    import MemoriesPage, { preloadImages as memoriesImages } from './lib/MemoriesPage.svelte';
     import Controls from './lib/Controls.svelte';
     import ReadMePage, { preloadImages as readMeImages } from './lib/ReadMePage.svelte';
-    import ConfigurePage from './lib/ConfigurePage.svelte';
+    import ConfigurePage, { preloadImages as configureImages } from './lib/ConfigurePage.svelte';
     import FreeStuffPage, { preloadImages as freeStuffImages } from './lib/FreeStuffPage.svelte';
-    import SaveEditorPage from './lib/SaveEditorPage.svelte';
-    import MultiplayerPage from './lib/MultiplayerPage.svelte';
+    import SaveEditorPage, { preloadImages as saveEditorImages } from './lib/SaveEditorPage.svelte';
+    import MultiplayerPage, { preloadImages as multiplayerImages } from './lib/MultiplayerPage.svelte';
     import UpdatePopup from './lib/UpdatePopup.svelte';
     import GoodbyePopup from './lib/GoodbyePopup.svelte';
     import ConfigToast from './lib/ConfigToast.svelte';
     import DebugPanel from './lib/DebugPanel.svelte';
     import ScenePlayerPage from './lib/ScenePlayerPage.svelte';
-    import LatestMemoriesPage from './lib/LatestMemoriesPage.svelte';
+    import LatestMemoriesPage, { preloadImages as latestMemoriesImages } from './lib/LatestMemoriesPage.svelte';
     import MultiplayerOverlay from './lib/multiplayer/MultiplayerOverlay.svelte';
     import CanvasWrapper from './lib/CanvasWrapper.svelte';
     import CrashOverlay from './lib/CrashOverlay.svelte';
@@ -104,14 +106,26 @@
         });
     }
 
-    initSettings().then(() => checkCacheStatus());
+    initSettings().then(() => {
+        checkCacheStatus();
+        if (!get(opfsDisabled)) loadCharacterIcons();
+    });
 
     const preloadedImages = [];
     let openedPages = new Set([$currentPage]);
     $: if (!openedPages.has($currentPage)) openedPages = new Set(openedPages).add($currentPage);
 
     onMount(async () => {
-        for (const src of [...readMeImages, ...freeStuffImages]) {
+        const pageImages = new Set([
+            ...readMeImages,
+            ...configureImages,
+            ...freeStuffImages,
+            ...saveEditorImages,
+            ...multiplayerImages,
+            ...memoriesImages,
+            ...latestMemoriesImages
+        ]);
+        for (const src of pageImages) {
             const image = new Image();
             image.src = src;
             preloadedImages.push(image);
@@ -233,7 +247,9 @@
         {/if}
     </div>
     <div class="page-wrapper" class:active={$currentPage === 'configure'}>
-        <ConfigurePage />
+        {#if openedPages.has('configure')}
+            <ConfigurePage />
+        {/if}
     </div>
     <div class="page-wrapper" class:active={$currentPage === 'free-stuff'}>
         {#if openedPages.has('free-stuff')}
@@ -241,16 +257,24 @@
         {/if}
     </div>
     <div class="page-wrapper" class:active={$currentPage === 'save-editor'}>
-        <SaveEditorPage />
+        {#if openedPages.has('save-editor')}
+            <SaveEditorPage />
+        {/if}
     </div>
     <div class="page-wrapper" class:active={$currentPage === 'multiplayer'}>
-        <MultiplayerPage />
+        {#if openedPages.has('multiplayer')}
+            <MultiplayerPage />
+        {/if}
     </div>
     <div class="page-wrapper" class:active={$currentPage === 'memories'}>
-        <MemoriesPage />
+        {#if openedPages.has('memories')}
+            <MemoriesPage />
+        {/if}
     </div>
     <div class="page-wrapper" class:active={$currentPage === 'latest-memories'}>
-        <LatestMemoriesPage />
+        {#if openedPages.has('latest-memories')}
+            <LatestMemoriesPage />
+        {/if}
     </div>
     <div class="page-wrapper" class:active={$currentPage === 'scene-player'}>
         <ScenePlayerPage />
