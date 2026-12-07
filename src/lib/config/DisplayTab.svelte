@@ -1,13 +1,19 @@
 <script>
+    import { settings, getFields, SOFTWARE_RENDERER } from '../../core/settings.js';
+
     export let opfsDisabled;
     export let openSection;
     export let toggleSection;
     export let fullscreenSupported;
-    export let msaaSupported;
-    export let afSupported;
-    export let showOrHideGraphicsOptions;
-    export let checkCacheStatus;
-    export let languageLocked;
+    export let windowMode;
+    export let onWindowModeChange;
+
+    const msaaField = getFields().find(field => field.name === 'MSAA');
+    const anisotropyField = getFields().find(field => field.name === 'Anisotropic');
+
+    $: languageLocked = $settings.Language === 'eo';
+    $: software = $settings['3D Device ID'] === SOFTWARE_RENDERER;
+    $: filtering = !software && $settings['Render Style'] !== '1';
 </script>
 
 <div class="config-tab-panel active" id="config-tab-display">
@@ -22,10 +28,10 @@
                         {/if}
                     </label>
                     <div class="select-wrapper">
-                        <select id="language-select" name="Language" disabled={opfsDisabled || languageLocked} onchange={() => checkCacheStatus()}>
+                        <select id="language-select" name="Language" disabled={opfsDisabled || languageLocked} bind:value={$settings.Language}>
                             <option value="da">Danish</option>
                             <option value="el">English (1.0)</option>
-                            <option value="en" selected>English (1.1)</option>
+                            <option value="en">English (1.1)</option>
                             <option value="eo" hidden>English (1.1, HD Audio)</option>
                             <option value="fr">French</option>
                             <option value="de">German</option>
@@ -43,11 +49,11 @@
                         <span class="form-group-label">Window</span>
                         <div class="radio-group option-list">
                             <div class="option-item">
-                                <input type="radio" id="window-windowed" name="window" data-not-ini="true" checked disabled={opfsDisabled}>
+                                <input type="radio" id="window-windowed" name="window" value="windowed" bind:group={windowMode} disabled={opfsDisabled} onchange={() => onWindowModeChange('windowed')}>
                                 <label for="window-windowed">Windowed</label>
                             </div>
                             <div class="option-item">
-                                <input type="radio" id="window-fullscreen" name="window" data-not-ini="true" disabled={opfsDisabled}>
+                                <input type="radio" id="window-fullscreen" name="window" value="fullscreen" bind:group={windowMode} disabled={opfsDisabled} onchange={() => onWindowModeChange('fullscreen')}>
                                 <label for="window-fullscreen">Full Screen</label>
                             </div>
                         </div>
@@ -62,11 +68,11 @@
                     </span>
                     <div class="radio-group option-list">
                         <div class="option-item">
-                            <input type="radio" id="aspect-original" value="1" name="Original Aspect Ratio" checked disabled={opfsDisabled}>
+                            <input type="radio" id="aspect-original" value="1" name="Original Aspect Ratio" bind:group={$settings['Original Aspect Ratio']} disabled={opfsDisabled}>
                             <label for="aspect-original">Original (4:3)</label>
                         </div>
                         <div class="option-item">
-                            <input type="radio" id="aspect-wide" value="0" name="Original Aspect Ratio" disabled={opfsDisabled}>
+                            <input type="radio" id="aspect-wide" value="0" name="Original Aspect Ratio" bind:group={$settings['Original Aspect Ratio']} disabled={opfsDisabled}>
                             <label for="aspect-wide">Widescreen</label>
                         </div>
                     </div>
@@ -80,11 +86,11 @@
                     </span>
                     <div class="radio-group option-list">
                         <div class="option-item">
-                            <input type="radio" id="resolution-original" value="1" name="Original Resolution" checked disabled={opfsDisabled}>
+                            <input type="radio" id="resolution-original" value="1" name="Original Resolution" bind:group={$settings['Original Resolution']} disabled={opfsDisabled}>
                             <label for="resolution-original">Original (640 x 480)</label>
                         </div>
                         <div class="option-item">
-                            <input type="radio" id="resolution-wide" value="0" name="Original Resolution" disabled={opfsDisabled}>
+                            <input type="radio" id="resolution-wide" value="0" name="Original Resolution" bind:group={$settings['Original Resolution']} disabled={opfsDisabled}>
                             <label for="resolution-wide">Maximum</label>
                         </div>
                     </div>
@@ -105,15 +111,15 @@
                     </span>
                     <div class="radio-group option-list">
                         <div class="option-item">
-                            <input type="radio" id="gfx-low" name="Island Quality" value="0" disabled={opfsDisabled}>
+                            <input type="radio" id="gfx-low" name="Island Quality" value="0" bind:group={$settings['Island Quality']} disabled={opfsDisabled}>
                             <label for="gfx-low">Low</label>
                         </div>
                         <div class="option-item">
-                            <input type="radio" id="gfx-med" name="Island Quality" value="1" disabled={opfsDisabled}>
+                            <input type="radio" id="gfx-med" name="Island Quality" value="1" bind:group={$settings['Island Quality']} disabled={opfsDisabled}>
                             <label for="gfx-med">Medium</label>
                         </div>
                         <div class="option-item">
-                            <input type="radio" id="gfx-high" name="Island Quality" value="2" checked disabled={opfsDisabled}>
+                            <input type="radio" id="gfx-high" name="Island Quality" value="2" bind:group={$settings['Island Quality']} disabled={opfsDisabled}>
                             <label for="gfx-high">High</label>
                         </div>
                     </div>
@@ -122,11 +128,11 @@
                     <span class="form-group-label">Island Texture Quality</span>
                     <div class="radio-group option-list">
                         <div class="option-item">
-                            <input type="radio" id="tex-low" name="Island Texture" value="0" disabled={opfsDisabled}>
+                            <input type="radio" id="tex-low" name="Island Texture" value="0" bind:group={$settings['Island Texture']} disabled={opfsDisabled}>
                             <label for="tex-low">Low</label>
                         </div>
                         <div class="option-item">
-                            <input type="radio" id="tex-high" name="Island Texture" value="1" checked disabled={opfsDisabled}>
+                            <input type="radio" id="tex-high" name="Island Texture" value="1" bind:group={$settings['Island Texture']} disabled={opfsDisabled}>
                             <label for="tex-high">High</label>
                         </div>
                     </div>
@@ -138,7 +144,7 @@
                             <span class="tooltip-content">Maximum Level of Detail (LOD). A higher setting will cause higher quality textures to be drawn regardless of distance.</span>
                         </span>
                     </label>
-                    <input type="range" id="max-lod" name="Max LOD" min="0" max="6" step="0.1" value="3.6" disabled={opfsDisabled}>
+                    <input type="range" id="max-lod" name="Max LOD" min="0" max="6" step="0.1" bind:value={$settings['Max LOD']} disabled={opfsDisabled}>
                 </div>
                 <div class="form-group">
                     <label class="form-group-label" for="max-allowed-extras">
@@ -147,7 +153,7 @@
                             <span class="tooltip-content">Maximum number of LEGO actors to exist in the world at a time. The game will gradually increase the number of actors until this maximum is reached and while performance is acceptable.</span>
                         </span>
                     </label>
-                    <input type="range" id="max-allowed-extras" name="Max Allowed Extras" min="5" max="40" value="20" disabled={opfsDisabled}>
+                    <input type="range" id="max-allowed-extras" name="Max Allowed Extras" min="5" max="40" bind:value={$settings['Max Allowed Extras']} disabled={opfsDisabled}>
                 </div>
             </div>
         </div>
@@ -159,19 +165,19 @@
                 <div class="form-group">
                     <label class="form-group-label" for="renderer-select">Renderer</label>
                     <div class="select-wrapper">
-                        <select id="renderer-select" name="3D Device ID" disabled={opfsDisabled} onchange={showOrHideGraphicsOptions}>
+                        <select id="renderer-select" name="3D Device ID" disabled={opfsDisabled} bind:value={$settings['3D Device ID']}>
                             <option value="0 0x682656f3 0x0 0x0 0x2000000">Software</option>
-                            <option value="0 0x682656f3 0x0 0x0 0x4000000" selected>WebGL</option>
+                            <option value="0 0x682656f3 0x0 0x0 0x4000000">WebGL</option>
                         </select>
                     </div>
                 </div>
                 <div class="form-group">
                     <label class="form-group-label" for="transition-type-select">Transition Type</label>
                     <div class="select-wrapper">
-                        <select id="transition-type-select" name="Transition Type" disabled={opfsDisabled}>
+                        <select id="transition-type-select" name="Transition Type" disabled={opfsDisabled} bind:value={$settings['Transition Type']}>
                             <option value="1">No Animation</option>
                             <option value="2">Dissolve</option>
-                            <option value="3" selected>Mosaic</option>
+                            <option value="3">Mosaic</option>
                             <option value="4">Wipe Down</option>
                             <option value="5">Windows</option>
                         </select>
@@ -180,13 +186,13 @@
                 <div class="form-group">
                     <label class="form-group-label" for="lighting-model-select">Lighting Model</label>
                     <div class="select-wrapper">
-                        <select id="lighting-model-select" name="Lighting Model" disabled={opfsDisabled}>
-                            <option value="0" selected>DirectX 5</option>
+                        <select id="lighting-model-select" name="Lighting Model" disabled={opfsDisabled} bind:value={$settings['Lighting Model']}>
+                            <option value="0">DirectX 5</option>
                             <option value="1">DirectX 8</option>
                         </select>
                     </div>
                 </div>
-                <div class="form-group">
+                <div class="form-group" style:display={software ? 'none' : null}>
                     <label class="form-group-label" for="render-style-select">
                         Render Style
                         <span class="tooltip-trigger">?
@@ -194,25 +200,33 @@
                         </span>
                     </label>
                     <div class="select-wrapper">
-                        <select id="render-style-select" name="Render Style" disabled={opfsDisabled}>
+                        <select id="render-style-select" name="Render Style" disabled={opfsDisabled} bind:value={$settings['Render Style']}>
                             <option value="0">Smooth</option>
-                            <option value="1" selected>Pixelated</option>
+                            <option value="1">Pixelated</option>
                         </select>
                     </div>
                 </div>
-                {#if msaaSupported}
-                    <div class="form-group">
+                {#if msaaField}
+                    <div class="form-group" style:display={filtering ? null : 'none'}>
                         <label class="form-group-label" for="msaa-select">Anti-aliasing</label>
                         <div class="select-wrapper">
-                            <select id="msaa-select" name="MSAA" disabled={opfsDisabled}></select>
+                            <select id="msaa-select" name="MSAA" disabled={opfsDisabled} bind:value={$settings.MSAA}>
+                                {#each msaaField.options as option}
+                                    <option value={option}>{option === '1' ? 'Off' : `${option}x`}</option>
+                                {/each}
+                            </select>
                         </div>
                     </div>
                 {/if}
-                {#if afSupported}
-                    <div class="form-group">
+                {#if anisotropyField}
+                    <div class="form-group" style:display={filtering ? null : 'none'}>
                         <label class="form-group-label" for="anisotropic-select">Anisotropic filtering</label>
                         <div class="select-wrapper">
-                            <select id="anisotropic-select" name="Anisotropic" disabled={opfsDisabled}></select>
+                            <select id="anisotropic-select" name="Anisotropic" disabled={opfsDisabled} bind:value={$settings.Anisotropic}>
+                                {#each anisotropyField.options as option}
+                                    <option value={option}>{option === '1' ? 'Off' : `${option}x`}</option>
+                                {/each}
+                            </select>
                         </div>
                     </div>
                 {/if}

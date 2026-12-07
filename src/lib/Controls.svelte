@@ -2,7 +2,7 @@
     import { showGoodbyePopup } from '../stores.js';
     import { launchGame } from '../core/emscripten.js';
     import { navigateTo } from '../core/navigation.js';
-    import { saveConfigFromDOM } from '../core/opfs.js';
+    import { saveSettings } from '../core/settings.js';
     import ImageButton from './ImageButton.svelte';
 
     const buttons = [
@@ -14,7 +14,7 @@
     ];
 
     async function handleRunGame() {
-        await saveConfigFromDOM();
+        await saveSettings({ silent: true });
         launchGame();
     }
 </script>

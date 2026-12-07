@@ -1,12 +1,11 @@
 <script>
     import ImageButton from '../ImageButton.svelte';
     import { installState, swRegistration } from '../../stores.js';
+    import { settings } from '../../core/settings.js';
 
     export let opfsDisabled;
     export let openSection;
     export let toggleSection;
-    export let handleExtensionChange;
-    export let handleHdAudioChange;
     export let handleInstall;
     export let handleUninstall;
 
@@ -19,35 +18,35 @@
         <div class="config-card-content" class:open={openSection === 'extensions'}>
             <div class="toggle-group">
                 <div class="toggle-switch">
-                    <label><input type="checkbox" id="check-hd-textures" name="Texture Loader" data-not-ini="true" disabled={opfsDisabled} onchange={handleExtensionChange}><span class="toggle-slider"></span><span class="toggle-label">HD Textures <span class="toggle-badge">+25MB</span></span></label>
+                    <label><input type="checkbox" id="check-hd-textures" name="Texture Loader" bind:checked={$settings['Texture Loader']} disabled={opfsDisabled}><span class="toggle-slider"></span><span class="toggle-label">HD Textures <span class="toggle-badge">+25MB</span></span></label>
                     <span class="tooltip-trigger">?<span class="tooltip-content">Enhance the game's visuals with high-definition textures.</span></span>
                 </div>
                 <div class="toggle-switch">
-                    <label><input type="checkbox" id="check-hd-music" name="HD Music" data-not-ini="true" disabled={opfsDisabled} onchange={handleExtensionChange}><span class="toggle-slider"></span><span class="toggle-label">HD Music <span class="toggle-badge">+450MB</span></span></label>
+                    <label><input type="checkbox" id="check-hd-music" name="HD Music" bind:checked={$settings['HD Music']} disabled={opfsDisabled}><span class="toggle-slider"></span><span class="toggle-label">HD Music <span class="toggle-badge">+450MB</span></span></label>
                     <span class="tooltip-trigger">?<span class="tooltip-content">Improve the game's music with high-definition audio.</span></span>
                 </div>
                 <div class="toggle-switch">
-                    <label><input type="checkbox" id="check-hd-audio" name="HD Audio" data-not-ini="true" disabled={opfsDisabled} onchange={handleHdAudioChange}><span class="toggle-slider"></span><span class="toggle-label">HD Audio <span class="toggle-badge">+2MB</span></span></label>
+                    <label><input type="checkbox" id="check-hd-audio" name="HD Audio" bind:checked={$settings['HD Audio']} disabled={opfsDisabled}><span class="toggle-slider"></span><span class="toggle-label">HD Audio <span class="toggle-badge">+2MB</span></span></label>
                     <span class="tooltip-trigger">?<span class="tooltip-content">Restores the game's voice-overs and sound effects from high-quality pre-release recordings. Based on the English (1.1) version.</span></span>
                 </div>
                 <div class="toggle-switch">
-                    <label><input type="checkbox" id="check-widescreen-bgs" name="Widescreen Backgrounds" data-not-ini="true" disabled={opfsDisabled} onchange={handleExtensionChange}><span class="toggle-slider"></span><span class="toggle-label">Widescreen Backgrounds <span class="toggle-badge">+36MB</span></span></label>
+                    <label><input type="checkbox" id="check-widescreen-bgs" name="Widescreen Backgrounds" bind:checked={$settings['Widescreen Backgrounds']} disabled={opfsDisabled}><span class="toggle-slider"></span><span class="toggle-label">Widescreen Backgrounds <span class="toggle-badge">+36MB</span></span></label>
                     <span class="tooltip-trigger">?<span class="tooltip-content">Adapts the game's background art for modern widescreen monitors, eliminating unwanted 3D backgrounds on the sides of the screen.</span></span>
                 </div>
                 <div class="toggle-switch">
-                    <label><input type="checkbox" id="check-outro" name="Outro FMV" data-not-ini="true" disabled={opfsDisabled}><span class="toggle-slider"></span><span class="toggle-label">Outro FMV</span></label>
+                    <label><input type="checkbox" id="check-outro" name="Outro FMV" bind:checked={$settings['Outro FMV']} disabled={opfsDisabled}><span class="toggle-slider"></span><span class="toggle-label">Outro FMV</span></label>
                     <span class="tooltip-trigger">?<span class="tooltip-content">Plays the unused Outro animation upon exiting the game.</span></span>
                 </div>
                 <div class="toggle-switch">
-                    <label><input type="checkbox" id="check-ending" name="Extended Bad Ending FMV" data-not-ini="true" disabled={opfsDisabled} onchange={handleExtensionChange}><span class="toggle-slider"></span><span class="toggle-label">Extended Bad Ending FMV <span class="toggle-badge">+20MB</span></span></label>
+                    <label><input type="checkbox" id="check-ending" name="Extended Bad Ending FMV" bind:checked={$settings['Extended Bad Ending FMV']} disabled={opfsDisabled}><span class="toggle-slider"></span><span class="toggle-label">Extended Bad Ending FMV <span class="toggle-badge">+20MB</span></span></label>
                     <span class="tooltip-trigger">?<span class="tooltip-content">Plays the extended / "uncut" Bad Ending animation as found in beta versions of the game upon failing to catch the Brickster.</span></span>
                 </div>
                 <div class="toggle-switch">
-                    <label><input type="checkbox" id="check-rabbits" name="Rabbits" data-not-ini="true" disabled={opfsDisabled} onchange={handleExtensionChange}><span class="toggle-slider"></span><span class="toggle-label">Rabbits <span class="toggle-badge">+3MB</span></span></label>
+                    <label><input type="checkbox" id="check-rabbits" name="Rabbits" bind:checked={$settings.Rabbits} disabled={opfsDisabled}><span class="toggle-slider"></span><span class="toggle-label">Rabbits <span class="toggle-badge">+3MB</span></span></label>
                     <span class="tooltip-trigger">?<span class="tooltip-content">Adds two rabbits that hop around on the mountain top, visiting and nibbling on plants.</span></span>
                 </div>
                 <div class="toggle-switch">
-                    <label><input type="checkbox" id="check-third-person-camera" name="Third Person Camera" data-not-ini="true" disabled={opfsDisabled} onchange={handleExtensionChange}><span class="toggle-slider"></span><span class="toggle-label">Third-person Camera <span class="toggle-badge-experimental"><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3L12 14L15 3"/><path d="M6 3H18"/><path d="M5 21H19L17 8H7L5 21Z"/></svg> Experimental</span></span></label>
+                    <label><input type="checkbox" id="check-third-person-camera" name="Third Person Camera" bind:checked={$settings['Third Person Camera']} disabled={opfsDisabled}><span class="toggle-slider"></span><span class="toggle-label">Third-person Camera <span class="toggle-badge-experimental"><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3L12 14L15 3"/><path d="M6 3H18"/><path d="M5 21H19L17 8H7L5 21Z"/></svg> Experimental</span></span></label>
                     <span class="tooltip-trigger">?<span class="tooltip-content">Switches to a third-person camera that follows your character around LEGO Island.</span></span>
                 </div>
             </div>

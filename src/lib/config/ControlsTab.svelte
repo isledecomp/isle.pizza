@@ -1,8 +1,11 @@
 <script>
+    import { settings, getFields } from '../../core/settings.js';
+
     export let opfsDisabled;
     export let openSection;
     export let toggleSection;
-    export let isTouchDevice;
+
+    const touchSupported = getFields().some(field => field.name === 'Touch Scheme');
 </script>
 
 <div class="config-tab-panel active" id="config-tab-controls">
@@ -10,7 +13,7 @@
         <button type="button" class="config-card-header" onclick={() => toggleSection('input')}>Input</button>
         <div class="config-card-content" class:open={openSection === 'input'}>
             <div class="form-grid">
-                {#if isTouchDevice}
+                {#if touchSupported}
                     <div class="form-group" id="touch-section">
                         <label class="form-group-label" for="touch-type-select">
                             Touch Control Scheme
@@ -23,10 +26,10 @@
                             </span>
                         </label>
                         <div class="select-wrapper">
-                            <select id="touch-type-select" name="Touch Scheme" disabled={opfsDisabled}>
+                            <select id="touch-type-select" name="Touch Scheme" disabled={opfsDisabled} bind:value={$settings['Touch Scheme']}>
                                 <option value="0">Virtual Mouse</option>
                                 <option value="1">Virtual Arrow Keys</option>
-                                <option value="2" selected>Virtual Gamepad</option>
+                                <option value="2">Virtual Gamepad</option>
                             </select>
                         </div>
                     </div>
@@ -34,15 +37,15 @@
                 <div class="form-group">
                     <div class="toggle-group">
                         <div class="toggle-switch">
-                            <label><input type="checkbox" id="check-haptic" name="Haptic" checked disabled={opfsDisabled}><span class="toggle-slider"></span><span class="toggle-label">Haptic feedback</span></label>
+                            <label><input type="checkbox" id="check-haptic" name="Haptic" bind:checked={$settings.Haptic} disabled={opfsDisabled}><span class="toggle-slider"></span><span class="toggle-label">Haptic feedback</span></label>
                             <span class="tooltip-trigger">?<span class="tooltip-content">On supported devices and browsers, this provides physical feedback, like a vibration, while you play the game.</span></span>
                         </div>
                         <div class="toggle-switch">
-                            <label><input type="checkbox" id="check-wasd" name="WASD" disabled={opfsDisabled}><span class="toggle-slider"></span><span class="toggle-label">Use WASD for navigation</span></label>
+                            <label><input type="checkbox" id="check-wasd" name="WASD" bind:checked={$settings.WASD} disabled={opfsDisabled}><span class="toggle-slider"></span><span class="toggle-label">Use WASD for navigation</span></label>
                             <span class="tooltip-trigger">?<span class="tooltip-content">Use the WASD keys instead of the arrow keys to control the game, much akin to a modern PC game.</span></span>
                         </div>
                         <div class="toggle-switch">
-                            <label><input type="checkbox" id="check-active-in-bg" name="Active in Background" disabled={opfsDisabled}><span class="toggle-slider"></span><span class="toggle-label">Active in background</span></label>
+                            <label><input type="checkbox" id="check-active-in-bg" name="Active in Background" bind:checked={$settings['Active in Background']} disabled={opfsDisabled}><span class="toggle-slider"></span><span class="toggle-label">Active in background</span></label>
                             <span class="tooltip-trigger">?<span class="tooltip-content">Keeps the game running even when it's in the background.</span></span>
                         </div>
                     </div>
