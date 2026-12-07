@@ -6,7 +6,7 @@
     import { API_URL } from '../core/config.js';
     import { showToast } from '../core/toast.js';
     import { currentPage } from '../stores.js';
-    import { navigateTo, navigateToMultiplayer, navigateToLatestMemories } from '../core/navigation.js';
+    import { pageUrl } from '../core/navigation.js';
     import SignInModal from './SignInModal.svelte';
     import DiscordIcon from './icons/DiscordIcon.svelte';
 
@@ -134,9 +134,9 @@
 <svelte:window onclick={handleClickOutside} onkeydown={handleDeleteKeydown} />
 
 <div class="nav-bar">
-    <button class="nav-circle memories-nav" onclick={navigateToLatestMemories} title="Latest Memories">
+    <a class="nav-circle memories-nav" href={pageUrl('latest-memories')} title="Latest Memories">
         <img class="memories-nav-img" src="images/nick_closeup.webp" alt="Latest Memories" />
-    </button>
+    </a>
 
     <div class="nav-menu-wrapper">
         <button class="nav-circle" bind:this={navButtonEl} onclick={() => toggleMenu('nav')} title="Menu">
@@ -147,13 +147,11 @@
             </svg>
         </button>
 
-        {#if openMenu === 'nav'}
-            <div class="dropdown" bind:this={navDropdownEl}>
-                <button class="dropdown-item" onclick={() => navAction(() => navigateTo('save-editor'))}>Save Editor</button>
-                <button class="dropdown-item" onclick={() => navAction(navigateToMultiplayer)}>Multiplayer</button>
-                <button class="dropdown-item" onclick={() => navAction(() => navigateTo('memories'))}>Nick Brick's Memories</button>
-            </div>
-        {/if}
+        <div class="dropdown" class:hidden={openMenu !== 'nav'} bind:this={navDropdownEl}>
+            <a class="dropdown-item" href={pageUrl('save-editor')} onclick={closeMenus}>Save Editor</a>
+            <a class="dropdown-item" href={pageUrl('multiplayer')} onclick={closeMenus}>Multiplayer</a>
+            <a class="dropdown-item" href={pageUrl('memories')} onclick={closeMenus}>Nick Brick's Memories</a>
+        </div>
     </div>
 
     <div class="account-menu-wrapper">
@@ -248,6 +246,7 @@
     }
 
     .nav-circle {
+        box-sizing: border-box;
         width: 32px;
         height: 32px;
         border-radius: 50%;
@@ -348,6 +347,18 @@
         cursor: pointer;
         text-align: left;
         transition: background 0.1s;
+    }
+
+    a.dropdown-item {
+        box-sizing: border-box;
+        line-height: normal;
+        font-weight: normal;
+        text-decoration: none;
+    }
+
+    a.nav-circle:focus-visible,
+    a.dropdown-item:focus-visible {
+        outline-offset: 0;
     }
 
     .dropdown-item:hover {

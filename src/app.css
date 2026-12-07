@@ -258,6 +258,16 @@ body {
     transform: scale(1.08);
 }
 
+.control-link img {
+    display: block;
+    width: 100%;
+    height: 100%;
+}
+
+.control-link:focus-visible {
+    outline-offset: 0;
+}
+
 #run-game-btn {
     aspect-ratio: 135 / 164;
 }

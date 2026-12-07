@@ -20,6 +20,7 @@ export function isHashRoute(hash) {
 export function pageForLink(url) {
     if (url.hash) return PAGE_MAP[url.hash] || null;
     if (url.pathname === '/') return 'main';
+    if (url.pathname === '/memories') return 'latest-memories';
     const page = url.pathname.slice(1);
     return SECTION_PAGES.includes(page) ? page : null;
 }

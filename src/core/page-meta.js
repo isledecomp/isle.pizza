@@ -11,7 +11,6 @@ export function setPageMeta(title, url) {
 }
 
 function pagePath(page, room) {
-    if (page === 'latest-memories') return '/memories';
     return pageUrl(page, room).split('#')[0];
 }
 
