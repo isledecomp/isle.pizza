@@ -137,10 +137,11 @@
         }
 
         // Register service worker and initialize
-        const registration = await registerServiceWorker();
-        if (registration) {
-            checkCacheStatus();
-        }
+        registerServiceWorker().then((registration) => {
+            if (registration) {
+                checkCacheStatus();
+            }
+        });
 
         // Request persistent storage to protect OPFS data from browser eviction
         requestPersistentStorage();
