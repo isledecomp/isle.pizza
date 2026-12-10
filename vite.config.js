@@ -1,4 +1,5 @@
-import { readFileSync } from 'fs';
+import { existsSync, readFileSync } from 'fs';
+import { join, relative } from 'path';
 import { defineConfig } from 'vite';
 import { svelte } from '@sveltejs/vite-plugin-svelte';
 import siteConfig from './site.config.js';
@@ -7,8 +8,25 @@ const buildTime = new Date().toISOString().replace('T', ' ').replace(/\.\d{3}Z$/
 const buildVersion = process.env.BUILD_VERSION || null;
 const homeTitle = readFileSync(new URL('./index.html', import.meta.url), 'utf8').match(/<title>([^<]*)<\/title>/)[1];
 
+const missingGameFiles = {
+  name: 'missing-game-files',
+  configureServer(server) {
+    const { root, logger } = server.config;
+    server.middlewares.use((req, res, next) => {
+      const { pathname } = new URL(req.url, 'http://localhost');
+      const file = join(root, pathname);
+      if (!pathname.startsWith('/LEGO/') || existsSync(file)) {
+        return next();
+      }
+      logger.warnOnce(`Game file not found: ${relative(root, file)}`, { timestamp: true });
+      res.statusCode = 404;
+      res.end();
+    });
+  }
+};
+
 export default defineConfig(({ mode }) => ({
-  plugins: [svelte()],
+  plugins: [svelte(), missingGameFiles],
   define: {
     __BUILD_TIME__: mode === 'development' ? null : JSON.stringify(buildTime),
     __BUILD_VERSION__: mode === 'development' ? null : JSON.stringify(buildVersion),
