@@ -31,6 +31,7 @@ A custom web frontend for the Emscripten port of [isle-portable](https://github.
    ```bash
    npm run prepare:assets -- -p /path/to/your/LEGO
    ```
+   The HD Music, Widescreen Backgrounds, Extended Bad Ending FMV and Rabbits extras need their own data files. To use them, download `isle-assets.zip` from the [isle-portable continuous release](https://github.com/isledecomp/isle-portable/releases/tag/continuous), extract it into a folder named `extra` inside your game files path, and run this step again. Extras whose files are missing are skipped when the game starts.
 
 5. Generate the save editor asset bundle (requires game assets from step 4):
    ```bash
