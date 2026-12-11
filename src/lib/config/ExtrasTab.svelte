@@ -28,7 +28,7 @@
                 </div>
                 <div class="toggle-switch">
                     <label><input type="checkbox" id="check-hd-audio" name="HD Audio" bind:checked={$settings['HD Audio']} disabled={opfsDisabled || hdAudioLocked}><span class="toggle-slider"></span><span class="toggle-label">HD Audio <span class="toggle-badge">+2MB</span></span></label>
-                    <span class="tooltip-trigger">?<span class="tooltip-content">Restores the game's voice-overs and sound effects from high-quality pre-release recordings. Based on the English (1.1) version.{#if hdAudioLocked} {$settings['HD Audio'] ? 'This server only has the HD Audio version.' : "This server doesn't have the HD Audio files."}{/if}</span></span>
+                    <span class="tooltip-trigger">?<span class="tooltip-content">Restores the game's voice-overs and sound effects from high-quality pre-release recordings. Based on the English (1.1) version.{#if hdAudioLocked}{$settings['HD Audio'] ? ' This server only has the HD Audio version.' : " This server doesn't have the HD Audio files."}{/if}</span></span>
                 </div>
                 <div class="toggle-switch">
                     <label><input type="checkbox" id="check-widescreen-bgs" name="Widescreen Backgrounds" bind:checked={$settings['Widescreen Backgrounds']} disabled={opfsDisabled}><span class="toggle-slider"></span><span class="toggle-label">Widescreen Backgrounds <span class="toggle-badge">+36MB</span></span></label>
