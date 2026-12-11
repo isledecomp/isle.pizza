@@ -32,6 +32,7 @@ export async function initAuth() {
         resolveAuthReady(data);
     } catch (e) {
         // Not logged in or server unavailable
+        console.warn('Unable to reach the API server');
         authSession.set(null);
         resolveAuthReady(null);
     }
