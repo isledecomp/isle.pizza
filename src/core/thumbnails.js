@@ -77,6 +77,7 @@ async function prefetchLatestMemories() {
         if (indices.length > 0) enqueueActors(indices);
     } catch {
         // Non-critical — page will show fallback letters
+        console.warn('Unable to reach the API server');
     }
 }
 
