@@ -33,6 +33,8 @@ A custom web frontend for the Emscripten port of [isle-portable](https://github.
    ```
    The HD Music, Widescreen Backgrounds, Extended Bad Ending FMV and Rabbits extras need their own data files. To use them, download `isle-assets.zip` from the [isle-portable continuous release](https://github.com/isledecomp/isle-portable/releases/tag/continuous), extract it into a folder named `extra` inside your game files path, and run this step again. Extras whose files are missing are skipped when the game starts.
 
+   The Version setting on the Configure page offers the versions of the game you have files for. The script works out which version your game files are (pass `-l <code>` if it can't tell). To add another version, put its files in `localized/<code>` inside your game files path and run this step again. Codes: `da` Danish, `el` English (1.0), `en` English (1.1), `fr` French, `de` German, `it` Italian, `jp` Japanese, `ko` Korean, `pt` Portuguese, `ru` Russian, `es` Spanish. Only the `.SI` files under `Scripts` differ between versions, and any of them you leave out come from your main game files. For the HD Audio extra, download `isle-hdaudio.zip` from the same release and extract it into `localized/eo`.
+
 5. Generate the save editor asset bundle (requires game assets from step 4):
    ```bash
    npm run generate:save-editor-assets

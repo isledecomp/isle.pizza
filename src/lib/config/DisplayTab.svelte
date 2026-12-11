@@ -1,5 +1,5 @@
 <script>
-    import { settings, getFields, SOFTWARE_RENDERER } from '../../core/settings.js';
+    import { settings, gameLanguages, getFields, SOFTWARE_RENDERER } from '../../core/settings.js';
 
     export let opfsDisabled;
     export let openSection;
@@ -8,10 +8,25 @@
     export let windowMode;
     export let onWindowModeChange;
 
+    const versions = [
+        { language: 'da', label: 'Danish' },
+        { language: 'el', label: 'English (1.0)' },
+        { language: 'en', label: 'English (1.1)' },
+        { language: 'fr', label: 'French' },
+        { language: 'de', label: 'German' },
+        { language: 'it', label: 'Italian' },
+        { language: 'jp', label: 'Japanese' },
+        { language: 'ko', label: 'Korean' },
+        { language: 'pt', label: 'Portuguese' },
+        { language: 'ru', label: 'Russian' },
+        { language: 'es', label: 'Spanish' }
+    ];
+
     const msaaField = getFields().find(field => field.name === 'MSAA');
     const anisotropyField = getFields().find(field => field.name === 'Anisotropic');
 
     $: languageLocked = $settings.Language === 'eo';
+    $: missingVersions = versions.filter(version => $gameLanguages && !$gameLanguages.available.includes(version.language));
     $: software = $settings['3D Device ID'] === SOFTWARE_RENDERER;
     $: filtering = !software && $settings['Render Style'] !== '1';
 </script>
@@ -25,22 +40,16 @@
                     <label class="form-group-label" for="language-select">Version
                         {#if languageLocked}
                             <span class="tooltip-trigger">?<span class="tooltip-content">HD Audio always maps to English (1.1). Disable the HD Audio extra to change the version.</span></span>
+                        {:else if missingVersions.length > 0}
+                            <span class="tooltip-trigger">?<span class="tooltip-content">The grayed-out versions aren't installed on this server.</span></span>
                         {/if}
                     </label>
                     <div class="select-wrapper">
                         <select id="language-select" name="Language" disabled={opfsDisabled || languageLocked} bind:value={$settings.Language}>
-                            <option value="da">Danish</option>
-                            <option value="el">English (1.0)</option>
-                            <option value="en">English (1.1)</option>
+                            {#each versions as version}
+                                <option value={version.language} disabled={missingVersions.includes(version)}>{version.label}</option>
+                            {/each}
                             <option value="eo" hidden>English (1.1, HD Audio)</option>
-                            <option value="fr">French</option>
-                            <option value="de">German</option>
-                            <option value="it">Italian</option>
-                            <option value="jp">Japanese</option>
-                            <option value="ko">Korean</option>
-                            <option value="pt">Portuguese</option>
-                            <option value="ru">Russian</option>
-                            <option value="es">Spanish</option>
                         </select>
                     </div>
                 </div>
