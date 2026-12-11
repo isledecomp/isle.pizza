@@ -23,6 +23,10 @@ export const EXTRAS = [
 
 export const settings = writable(null);
 
+// Versions of the game the dev server has files for (written by prepare:assets);
+// null means every version, as on isle.pizza.
+export const gameLanguages = writable(null);
+
 let fields = null;
 let resolveReady;
 export const settingsReady = new Promise(resolve => { resolveReady = resolve; });
@@ -146,6 +150,32 @@ function applyIni(state, text) {
     return next;
 }
 
+// Switches to a version of the game; one the server doesn't have becomes the server's own.
+export function withLanguage(state, language) {
+    const languages = get(gameLanguages);
+    const Language = !languages || languages.available.includes(language) ? language : languages.base;
+    return { ...state, Language, 'HD Audio': Language === 'eo' };
+}
+
+async function loadGameLanguages() {
+    if (!import.meta.env.DEV) return null;
+    try {
+        const response = await fetch('/LEGO/languages.json');
+        return response.ok ? await response.json() : null;
+    } catch {
+        return null;
+    }
+}
+
+function fitLanguage() {
+    const state = get(settings);
+    const next = withLanguage(state, state.Language);
+    if (next.Language === state.Language) return false;
+    console.warn(`This server doesn't have the game files for Language=${state.Language}, using ${next.Language} instead.`);
+    settings.set(next);
+    return true;
+}
+
 export function getSiFiles(state) {
     const siFiles = [];
     if (state['HD Music']) siFiles.push('/LEGO/extra/hdmusic.si');
@@ -237,16 +267,20 @@ export async function reloadSettings() {
 
 export async function initSettings() {
     settings.set(defaultSettings());
+    gameLanguages.set(await loadGameLanguages());
 
     const root = await getOpfsRoot();
     if (!root) {
         opfsDisabled.set(true);
+        fitLanguage();
     } else {
         try {
             const text = await readIni();
             if (text) {
                 settings.update(state => applyIni(state, text));
+                if (fitLanguage()) await writeSettings(true, null);
             } else {
+                fitLanguage();
                 // Save defaults silently (no toast on initial creation)
                 await writeSettings(true, null);
             }

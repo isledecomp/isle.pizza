@@ -12,7 +12,7 @@
     import AudioTab from './config/AudioTab.svelte';
     import ExtrasTab from './config/ExtrasTab.svelte';
     import { installState, currentPage, opfsDisabled } from '../stores.js';
-    import { settings, saveSettings, reloadSettings, EXTRAS } from '../core/settings.js';
+    import { settings, saveSettings, reloadSettings, withLanguage, EXTRAS } from '../core/settings.js';
     import { checkCacheStatus, startInstall, startUninstall } from '../core/service-worker.js';
 
     // Inputs whose files the offline install has to know about
@@ -75,7 +75,7 @@
     function handleFormChange(event) {
         const name = event.target.name;
         if (name === 'HD Audio') {
-            settings.update(state => ({ ...state, Language: state['HD Audio'] ? 'eo' : 'en' }));
+            settings.update(state => withLanguage(state, state['HD Audio'] ? 'eo' : 'en'));
         }
         if (!$opfsDisabled) {
             saveSettings();
@@ -88,9 +88,8 @@
     function applyPreset(preset) {
         if (preset === 'classic') {
             windowMode = 'windowed';
-            settings.update(state => ({
+            settings.update(state => withLanguage({
                 ...state,
-                Language: 'en',
                 'Original Aspect Ratio': '1',
                 'Original Resolution': '1',
                 'Island Quality': '2',
@@ -100,11 +99,10 @@
                 'Lighting Model': '0',
                 'Render Style': '1',
                 ...Object.fromEntries(EXTRAS.map(name => [name, false]))
-            }));
+            }, 'en'));
         } else if (preset === 'modern') {
-            settings.update(state => ({
+            settings.update(state => withLanguage({
                 ...state,
-                Language: 'eo',
                 'Original Aspect Ratio': '0',
                 'Original Resolution': '0',
                 'Island Quality': '2',
@@ -115,9 +113,8 @@
                 'Render Style': '0',
                 'Texture Loader': true,
                 'HD Music': true,
-                'HD Audio': true,
                 'Widescreen Backgrounds': true
-            }));
+            }, 'eo'));
         }
         if (!$opfsDisabled) {
             saveSettings();
