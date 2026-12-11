@@ -104,8 +104,9 @@ These are configured in `site.config.js` and injected via Vite's `define`.
 | `BETTER_AUTH_SECRET` | Encryption key for auth sessions |
 | `DISCORD_CLIENT_ID` | Discord OAuth2 application ID |
 | `DISCORD_CLIENT_SECRET` | Discord OAuth2 secret |
+| `MAIN_URL` | Origin of a self-hosted frontend (e.g. `https://example.com:6931`), allowed to call the API alongside isle.pizza and localhost |
 
-Set these in `server/.dev.vars` for local development.
+Set these in `server/.dev.vars` for local development. The Docker image also takes `MAIN_URL` as an environment variable (`docker run -e MAIN_URL=…`).
 
 ## Scripts
 

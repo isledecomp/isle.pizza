@@ -1,6 +1,6 @@
 import { Hono, type Context, type Next } from "hono";
 import { cors } from "hono/cors";
-import { createAuth, type Env, type Variables } from "./auth";
+import { createAuth, trustedOrigins, type Env, type Variables } from "./auth";
 import { memories } from "./memories";
 import { crashes } from "./crashes";
 import { account } from "./account";
@@ -12,16 +12,7 @@ const app = new Hono<{ Bindings: Env; Variables: Variables }>();
 app.use(
 	"*",
 	cors({
-		origin: (origin, c) => {
-			if (c.env.MAIN_URL === origin) {
-				return origin;
-			}
-			const defaults = ["http://localhost:5173", "http://localhost:3000", "https://isle.pizza", "https://dev.isle.pizza"];
-			if (defaults.includes(origin)) {
-				return origin;
-			}
-			return null;
-		},
+		origin: (origin, c) => (trustedOrigins(c.env).includes(origin) ? origin : null),
 		credentials: true,
 	})
 );

@@ -17,4 +17,4 @@ EXPOSE 8788
 # Apply D1 migrations then start wrangler dev.
 # wrangler runs as PID 1 via exec so it receives SIGINT (Ctrl+C).
 CMD node_modules/.bin/wrangler d1 migrations apply isle-pizza --local && \
-    exec node_modules/.bin/wrangler dev --ip 0.0.0.0 --port 8788 --vars MAIN_URL:${MAIN_URL:-}
+    exec node_modules/.bin/wrangler dev --ip 0.0.0.0 --port 8788 --var MAIN_URL:${MAIN_URL:-}
