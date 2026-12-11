@@ -11,7 +11,15 @@ export type Env = {
 	BETTER_AUTH_SECRET: string;
 	DISCORD_CLIENT_ID?: string;
 	DISCORD_CLIENT_SECRET?: string;
+	MAIN_URL?: string;
 };
+
+const ORIGINS = ["http://localhost:5173", "http://localhost:3000", "https://isle.pizza", "https://dev.isle.pizza"];
+
+// Frontends allowed to call the API: the defaults plus a self-hosted one from MAIN_URL
+export function trustedOrigins(env: Env) {
+	return env.MAIN_URL ? [...ORIGINS, env.MAIN_URL.replace(/\/+$/, "")] : ORIGINS;
+}
 
 export function createAuth(env: Env) {
 	return betterAuth({
@@ -46,6 +54,6 @@ export function createAuth(env: Env) {
 					}
 				: {}),
 		},
-		trustedOrigins: ["http://localhost:5173", "http://localhost:3000", "https://isle.pizza", "https://dev.isle.pizza"],
+		trustedOrigins: trustedOrigins(env),
 	});
 }
