@@ -12,7 +12,16 @@ const app = new Hono<{ Bindings: Env; Variables: Variables }>();
 app.use(
 	"*",
 	cors({
-		origin: ["http://localhost:5173", "http://localhost:3000", "https://isle.pizza", "https://dev.isle.pizza"],
+		origin: (origin, c) => {
+			if (c.env.MAIN_URL === origin) {
+				return origin;
+			}
+			const defaults = ["http://localhost:5173", "http://localhost:3000", "https://isle.pizza", "https://dev.isle.pizza"];
+			if (defaults.includes(origin)) {
+				return origin;
+			}
+			return null;
+		},
 		credentials: true,
 	})
 );
