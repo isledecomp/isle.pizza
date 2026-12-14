@@ -5,7 +5,7 @@
 <div id="canvas-wrapper">
     <div id="loading-gif-overlay">
         <img src="images/cdspin.gif" alt="Loading game...">
-        <div class="quote-block">
+        <div class="quote-block" data-nosnippet>
             <p class="quote-text">"Whoops! You have to put the CD in your computer"</p>
             <p class="quote-attribution">- The Infomaniac (1997)</p>
         </div>
@@ -15,7 +15,7 @@
             <p>This amazing LEGO Island adventure is now streaming directly from... well, from a really, really big
                 digital box of bricks! Keep an eye on the status below!</p>
         </div>
-        <div id="emscripten-status-message" class="status-message-bar">
+        <div id="emscripten-status-message" class="status-message-bar" data-nosnippet>
             Loading LEGO® Island... please wait! <code>0%</code>
         </div>
     </div>

@@ -277,7 +277,7 @@
             <LatestMemoriesPage />
         {/if}
     </div>
-    <div class="page-wrapper" class:active={$currentPage === 'scene-player'}>
+    <div class="page-wrapper" data-nosnippet class:active={$currentPage === 'scene-player'}>
         <ScenePlayerPage />
     </div>
     <div class="footer-disclaimer">
@@ -285,7 +285,7 @@
         <p>This is an unofficial fan project and is not affiliated with or endorsed by The LEGO Group.</p>
     </div>
 
-    <div class="app-footer">
+    <div class="app-footer" data-nosnippet>
         {#if __BUILD_TIME__}
             <p>Last updated: {__BUILD_TIME__}{#if __BUILD_VERSION__}&nbsp;({__BUILD_VERSION__}){/if}</p>
         {:else}

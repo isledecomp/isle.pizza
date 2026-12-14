@@ -71,6 +71,7 @@
         <img id="install-video" width="300" height="300" fetchpriority="high" src="images/install.webp" alt="Install Game">
         <span
             id="sound-toggle-emoji"
+            data-nosnippet
             title={$soundEnabled ? 'Pause Audio' : 'Play Audio'}
             onclick={toggleInstallAudio}
             role="button"
