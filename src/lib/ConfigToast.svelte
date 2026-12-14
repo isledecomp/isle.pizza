@@ -4,7 +4,7 @@
     import { keepVisible } from '../core/keep-visible.js';
 </script>
 
-<div id="config-toast" class="config-toast" class:show={$configToastVisible} class:error={$configToastError} use:keepVisible>
+<div id="config-toast" data-nosnippet class="config-toast" class:show={$configToastVisible} class:error={$configToastError} use:keepVisible>
     {$configToastMessage}
 </div>
 
