@@ -40,10 +40,12 @@
         { id: 'cl14', title: 'December 2026', items: [
             { type: 'Improved', text: 'Screen transitions now cover the whole screen in widescreen, not just the 4:3 area in the middle' },
             { type: 'Improved', text: 'The menu buttons are now real links, so you can open a page in a new tab or copy its link' },
-            { type: 'Improved', text: 'Web build updated to Emscripten 7.0.5' },
+            { type: 'Improved', text: 'Web build updated to Emscripten 7.0.5 and miniaudio 0.11.26' },
             { type: 'Fixed', text: 'Characters walking around the island sometimes stopped for good after an animation, after being bumped, or when interrupted. This bug goes all the way back to the original game' },
             { type: 'Fixed', text: 'The game could freeze for minutes or for good, most often on iPhone, for example while riding the Information Center elevator' },
             { type: 'Fixed', text: 'With HD Music on, the jet ski race opponents could get a head start if you had left an earlier race' },
+            { type: 'Fixed', text: 'The last moment of many sound effects was cut off' },
+            { type: 'Fixed', text: 'Sounds around you crackled when they or the camera moved quickly, most noticeably when spinning the Third Person Camera' },
             { type: 'Fixed', text: 'Third Person Camera: cutscenes now take over the camera the way they do in first person, and the player no longer ends up halfway into the road or floating in the air after a scene' },
             { type: 'Fixed', text: 'Third Person Camera: the view now stays in first person in mission vehicles like the tow truck, and turning the camera no longer bends the pitch of sounds' },
             { type: 'Fixed', text: 'Crash when knocking over a character after leaving the island and coming back' },
