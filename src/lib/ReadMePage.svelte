@@ -37,10 +37,43 @@
     ];
 
     const changelogItems = [
+        { id: 'cl14', title: 'December 2026', items: [
+            { type: 'Improved', text: 'Screen transitions now cover the whole screen in widescreen, not just the 4:3 area in the middle' },
+            { type: 'Improved', text: 'The menu buttons are now real links, so you can open a page in a new tab or copy its link' },
+            { type: 'Improved', text: 'Web build updated to Emscripten 7.0.5 and miniaudio 0.11.26' },
+            { type: 'Fixed', text: 'Characters walking around the island sometimes stopped for good after an animation, after being bumped, or when interrupted. This bug goes all the way back to the original game' },
+            { type: 'Fixed', text: 'The game could freeze for minutes or for good, most often on iPhone, for example while riding the Information Center elevator' },
+            { type: 'Fixed', text: 'With HD Music on, the jet ski race opponents could get a head start if you had left an earlier race' },
+            { type: 'Fixed', text: 'The last moment of many sound effects was cut off' },
+            { type: 'Fixed', text: 'Sounds around you crackled when they or the camera moved quickly, most noticeably when spinning the Third Person Camera' },
+            { type: 'Fixed', text: 'Third Person Camera: cutscenes now take over the camera the way they do in first person, and the player no longer ends up halfway into the road or floating in the air after a scene' },
+            { type: 'Fixed', text: 'Third Person Camera: the view now stays in first person in mission vehicles like the tow truck, and turning the camera no longer bends the pitch of sounds' },
+            { type: 'Fixed', text: 'Crash when knocking over a character after leaving the island and coming back' },
+            { type: 'Fixed', text: 'Rare crash right at startup' },
+            { type: 'Fixed', text: 'Crashes and hangs when switching acts or jumping to an ending with the debug menu' },
+            { type: 'Fixed', text: 'The loading screen could get stuck at 0% on some iPhones' },
+            { type: 'Fixed', text: 'Links with extra tracking parameters, such as links shared on Facebook, showed a "Not Found" page instead of the Read Me, Configure and other pages' },
+            { type: 'Fixed', text: 'The tab title and the browser\'s share button now follow the page you are on' }
+        ]},
+        { id: 'cl13', title: 'November 2026', items: [
+            { type: 'Improved', text: 'When the browser can\'t set up WebGL graphics, the game now says so and suggests restarting the browser, instead of crashing or asking you to check your internet connection' },
+            { type: 'Fixed', text: 'Right after an update, returning visitors could still get stuck on the loading screen or see the game fail to start' },
+            { type: 'Fixed', text: 'On a first visit in Firefox, the game could freeze while loading and then fail to start' },
+            { type: 'Fixed', text: 'Red and blue were swapped in the color of the lights, which showed when changing the sky color' },
+            { type: 'Fixed', text: 'Third Person Camera: clicking while turning the camera with the right mouse button, or letting go after walking with the left one, no longer clicks on whatever is under the cursor' },
+            { type: 'Fixed', text: 'Quitting while the game was still loading could crash or hang' },
+            { type: 'Fixed', text: 'Quitting the game after dropping a file onto it showed a crash screen' },
+            { type: 'Fixed', text: 'Crash after leaving the car race, if you had started it while riding the bike, motorcycle, skateboard or dune buggy' },
+            { type: 'Fixed', text: 'Crash when walking past the pizzeria or the police station on foot during the ambulance mission' },
+            { type: 'Fixed', text: 'Crash when quitting during the Act 3 intro' },
+            { type: 'Fixed', text: 'Occasional crash when a character starts talking' },
+            { type: 'Fixed', text: 'Crashes when using the Good Ending and Bad Ending debug buttons during missions and races' }
+        ]},
         { id: 'cl12', title: 'October 2026', items: [
             { type: 'New', text: 'Render Style setting — Pixelated recreates the look of the Software renderer on WebGL (unfiltered textures, no anti-aliasing, 640x480-class resolution) and is now the default and part of Classic Mode; Smooth keeps the filtered look and is part of Modern Mode' },
             { type: 'Improved', text: 'The Software renderer now uses the same DirectX 5 and DirectX 8 era lighting as WebGL and follows the Lighting Model setting, so lighting no longer shifts as the camera moves' },
             { type: 'Improved', text: 'Outdated offline data is now cleaned up automatically, freeing storage space' },
+            { type: 'Fixed', text: 'The game failed to start in Firefox 159 and Firefox ESR 153.6' },
             { type: 'Fixed', text: 'After an update the game could fail to start until the page was reloaded, because the browser mixed old and new game files' },
             { type: 'Fixed', text: 'Closing the tab while the game was saving could leave a damaged save file' },
             { type: 'Fixed', text: 'The game could fail to load, or play broken videos, on networks that ignore partial download requests' },
