@@ -18,9 +18,10 @@
     import { flip } from 'svelte/animate';
     import BackButton from './BackButton.svelte';
     import OpfsDisabledBanner from './OpfsDisabledBanner.svelte';
+    import MultiplayerDisabledBanner from './MultiplayerDisabledBanner.svelte';
     import PanningImage from './PanningImage.svelte';
     import ActorPicker from './ActorPicker.svelte';
-    import { multiplayerRoom, currentPage, gameRunning, opfsDisabled } from '../stores.js';
+    import { multiplayerRoom, currentPage, gameRunning, opfsDisabled, multiplayerDisabled } from '../stores.js';
     import { navigateToRoom } from '../core/navigation.js';
     import { generateRoomName } from '../core/room-names.js';
     import { launchGame } from '../core/emscripten.js';
@@ -115,8 +116,19 @@
     $: {
         const shouldPollBrowser = !hasRoom && $currentPage === 'multiplayer' && !$gameRunning;
         if (shouldPollBrowser && !browserPollInterval) {
-            fetchPublicRooms();
-            browserPollInterval = setInterval(fetchPublicRooms, 3000);
+            const p = fetchPublicRooms();
+            p.then(success => {
+              multiplayerDisabled.set(!success);
+              if (success) {
+                browserPollInterval = setInterval(fetchPublicRooms, 3000);
+              } else {
+                const elements = document.querySelectorAll('.mp-panel');
+                elements.forEach((el) => {
+                  el.inert = true;
+                  el.style.opacity = '0.3';
+                });
+              }
+            });
         } else if (!shouldPollBrowser && browserPollInterval) {
             clearInterval(browserPollInterval);
             browserPollInterval = null;
@@ -131,8 +143,10 @@
             if (!res.ok) throw new Error(`HTTP ${res.status}`);
             const data = await res.json();
             publicRooms = data.rooms;
+            return true;
         } catch {
-            // Silently fail — browser is optional
+            console.warn(`Multiplayer support is not enabled at ${RELAY_HTTP}/rooms`);
+            return false;
         } finally {
             browserInitialized = true;
             clearTimeout(browserGraceTimeout);
@@ -203,6 +217,7 @@
 <div id="multiplayer-page" class="page-content">
     <BackButton />
     <OpfsDisabledBanner />
+    <MultiplayerDisabledBanner />
     <div class="page-inner-content config-layout">
         <div class="config-art-panel">
             <PanningImage src="images/multi.webp" alt="LEGO Island Multiplayer" duration={45} />

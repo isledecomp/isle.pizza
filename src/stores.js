@@ -136,6 +136,9 @@ export const swRegistration = writable(null);
 // OPFS availability
 export const opfsDisabled = writable(false);
 
+// Multiplayer availability
+export const multiplayerDisabled = writable(false);
+
 // Bumped when cloud sync writes config/saves from the server
 export const configVersion = writable(0);
 export const savesVersion = writable(0);
