@@ -1,51 +1,163 @@
 import buildImage from './images/build.webp';
 import raceImage from './images/race.webp';
 import pizzaImage from './images/pizza.webp';
+import ambulanceImage from './images/ambulance.webp';
+import towTruckImage from './images/towtrack.webp';
 
-const steerControls = [
+const bricks = {
+    yellow: { color: '#f2cd37', ink: '#1d1d1b' },
+    blue: { color: '#0055bf', ink: '#ffffff' },
+    red: { color: '#c91a09', ink: '#ffffff' },
+    green: { color: '#237841', ink: '#ffffff' },
+    orange: { color: '#fe8a18', ink: '#1d1d1b' }
+};
+
+const drive = [
     { keys: ['↑'], action: 'Go' },
     { keys: ['←', '→'], action: 'Steer' },
     { keys: ['↓'], action: 'Slow down' }
 ];
 
+const medals = {
+    1: { color: '#ffd23f', label: '1st place', headline: 'You won!', message: 'First across the line. What a driver!' },
+    2: { color: '#c8ccd2', label: '2nd place', headline: 'So close!', message: 'Second place in a great race.' },
+    3: { color: '#d08a4b', label: '3rd place', headline: 'You made it!', message: 'Third place, and a lap to be proud of.' }
+};
+
+function raceResult(result) {
+    const medal = medals[result.place];
+    if (!medal) {
+        return null;
+    }
+    return { headline: medal.headline, message: medal.message, badge: { color: medal.color, label: medal.label } };
+}
+
+const ratings = {
+    red: { color: bricks.red.color, label: 'Red brick', headline: 'Top score!' },
+    blue: { color: bricks.blue.color, label: 'Blue brick', headline: 'Great job!' },
+    yellow: { color: bricks.yellow.color, label: 'Yellow brick', headline: 'Mission complete!' }
+};
+
+function missionResult(message) {
+    return (result) => {
+        const rating = ratings[result.rating];
+        if (!rating) {
+            return null;
+        }
+        return { headline: rating.headline, message, badge: { color: rating.color, label: rating.label } };
+    };
+}
+
 export const scenarios = [
     {
         id: 'jetski-build-race',
         title: 'Build a jet ski, then race it',
+        blurb: 'Snap your own jet ski together, then take it out on the bay.',
         image: buildImage,
-        duration: 'About 3 minutes',
-        blurb: 'Put a jet ski together piece by piece, then take it out on the water against two rivals.',
+        brick: bricks.yellow,
+        duration: 'About 4 minutes',
         intro: [
-            'First, build your jet ski. Grab a piece from the shelf and drag it onto the model. It clicks into place when it’s close.',
-            'Once it’s finished, you’re off to the starting line for a lap around the bay.'
+            'First, build your jet ski. Drag each piece from the shelf onto the model and it clicks into place.',
+            'Once it’s finished, you’re off to the starting line for a lap around the bay against two other racers.'
         ],
-        controls: [
-            { keys: ['Drag'], action: 'Build with the pieces' },
-            ...steerControls
-        ]
+        controls: [{ keys: ['Drag'], action: 'Build with the pieces' }, ...drive],
+        phases: {
+            build: 'Build your jet ski',
+            buildAssist: 'Let’s finish it together',
+            toRace: 'Off to the race!',
+            race: 'Race!',
+            raceResult: 'Finish!'
+        },
+        finale: ['raceResult'],
+        result: raceResult
     },
     {
         id: 'jetski-race',
         title: 'Jet ski race',
+        blurb: 'One lap around the bay, two rivals, one finish line.',
         image: raceImage,
+        brick: bricks.blue,
         duration: 'About 2 minutes',
-        blurb: 'Your jet ski is fuelled up and waiting. One lap around the bay, two rivals, one finish line.',
         intro: [
+            'Your jet ski is fuelled up and waiting at the start.',
             'Follow the buoys around the bay and try to beat the other two racers to the finish line.'
         ],
-        controls: steerControls
+        controls: drive,
+        phases: {
+            race: 'Race!',
+            raceResult: 'Finish!'
+        },
+        finale: ['raceResult'],
+        result: raceResult
     },
     {
         id: 'pizza-brickster',
         title: 'Pizza for the Brickster',
+        blurb: 'Papa Brickolini has a fresh pizza for the prisoner in the jail.',
         image: pizzaImage,
+        brick: bricks.red,
         duration: 'About 3 minutes',
-        blurb: 'Papa Brickolini has a pizza for the prisoner in the jail, and Pepper is the fastest skater on the island.',
         intro: [
-            'You’re Pepper Roni! Papa Brickolini has a fresh pizza for the prisoner in the jail. Hop on your skateboard and ride it over to the police station.',
-            'The faster you get there, the better. What could possibly go wrong?'
+            'You’re Pepper Roni, the fastest skater on the island. Papa Brickolini has a pizza for the prisoner in the jail.',
+            'Hop on your skateboard and ride it over to the police station. What could possibly go wrong?'
         ],
-        controls: steerControls
+        controls: drive,
+        phases: {
+            pizzeria: 'Pick up the pizza',
+            delivery: 'Take the pizza to the jail',
+            brickster: 'Uh oh…'
+        },
+        finale: ['brickster'],
+        result: (result) =>
+            result.delivered
+                ? {
+                      headline: 'Pizza delivered!',
+                      message: 'But the Brickster used the chance to escape from jail! Catching him is a whole other adventure.'
+                  }
+                : null
+    },
+    {
+        id: 'ambulance',
+        title: 'Ambulance rescue',
+        blurb: 'Two people need a lift to the hospital. Sirens on!',
+        image: ambulanceImage,
+        brick: bricks.green,
+        duration: 'About 5 minutes',
+        intro: [
+            'The doctor needs your help: someone is waiting at the police station, and someone else at the pizzeria.',
+            'Drive the ambulance to both, let the paramedics load them up, then race everyone back to the hospital. The quicker you are, the better your score.'
+        ],
+        controls: drive,
+        phases: {
+            doctor: 'Listen to the doctor',
+            patients: 'Pick up both patients',
+            pickup: 'The paramedics are on it',
+            lastPatient: 'One more patient to go',
+            toHospital: 'Back to the hospital!',
+            ambulanceDone: 'Well done!'
+        },
+        finale: ['ambulanceDone'],
+        result: missionResult('Everyone made it safely to the hospital. The island is lucky to have you.')
+    },
+    {
+        id: 'tow-truck',
+        title: 'Tow truck rescue',
+        blurb: 'A race car has broken down somewhere on the island.',
+        image: towTruckImage,
+        brick: bricks.orange,
+        duration: 'About 3 minutes',
+        intro: [
+            'A race car has broken down out on the island, and you’ve got the tow truck.',
+            'Find the car, hook it up, and tow it back to the garage as fast as you can.'
+        ],
+        controls: drive,
+        phases: {
+            findCar: 'Find the broken-down race car',
+            towBack: 'Tow it back to the garage',
+            towDone: 'Well done!'
+        },
+        finale: ['towDone'],
+        result: missionResult('The race car is safely back at the garage. Nice towing!')
     }
 ];
 
@@ -53,43 +165,9 @@ export function findScenario(id) {
     return scenarios.find((scenario) => scenario.id === id) || null;
 }
 
-const phaseLabels = {
-    build: 'Build your jet ski',
-    buildAssist: 'Let’s finish it together',
-    toRace: 'Off to the race!',
-    race: 'Race!',
-    raceResult: 'Finish!',
-    pizzeria: 'Pick up the pizza',
-    delivery: 'Take the pizza to the jail',
-    brickster: 'Uh oh…'
-};
-
-export const finalePhases = new Set(['raceResult', 'brickster']);
-
-export function phaseLabel(phase) {
-    return phaseLabels[phase] || '';
-}
-
-const places = {
-    1: { headline: '1st place!', message: 'You won the race. What a driver!' },
-    2: { headline: '2nd place!', message: 'So close! A great race.' },
-    3: { headline: '3rd place!', message: 'You made it to the finish line. Nice racing!' }
-};
-
-export function outro(end) {
-    const result = end.result || {};
-
+export function outro(scenario, end) {
     if (end.reason === 'completed') {
-        if (result.place && places[result.place]) {
-            return places[result.place];
-        }
-        if (result.delivered) {
-            return {
-                headline: 'Pizza delivered!',
-                message: 'But the Brickster used the chance to escape from jail! Catching him is a whole other adventure.'
-            };
-        }
-        return { headline: 'Well done!', message: 'Thanks for playing LEGO Island.' };
+        return scenario.result(end.result || {}) || { headline: 'Well done!', message: 'Thanks for playing LEGO Island.' };
     }
 
     if (end.reason === 'timeout') {

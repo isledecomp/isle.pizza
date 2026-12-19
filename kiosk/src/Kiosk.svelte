@@ -1,7 +1,9 @@
 <script>
     import { onMount } from 'svelte';
-    import { scenarios, findScenario, phaseLabel, finalePhases, outro } from './scenarios.js';
-    import { gameArguments, bootGame, startGame } from './game.js';
+    import logo from '../../public/images/island.webp';
+    import { scenarios, findScenario, outro } from './scenarios.js';
+    import { modes, getMode, setMode } from './modes.js';
+    import { bootGame, startGame } from './game.js';
 
     const OUTRO_SECONDS = 15;
     const ERROR_SECONDS = 8;
@@ -11,11 +13,11 @@
 
     const params = new URLSearchParams(window.location.search);
     const scenario = findScenario(params.get('scenario'));
-    const station = params.get('station') === '1';
 
     let canvas = $state();
     let screen = $state(scenario ? 'intro' : 'home');
     let ready = $state(false);
+    let texturesLoaded = $state(-1);
     let phase = $state('');
     let timeLimit = $state(0);
     let playingAt = $state(0);
@@ -26,31 +28,27 @@
     let errorAt = $state(0);
     let now = $state(Date.now());
     let selected = $state(0);
+    let mode = $state(getMode());
 
-    let finale = $derived(finalePhases.has(phase));
+    let finale = $derived(!!scenario && scenario.finale.includes(phase));
+    let phaseText = $derived(scenario?.phases[phase] || '');
     let remaining = $derived(
         timeLimit > 0 && playingAt ? Math.max(0, timeLimit * 1000 - ((finale ? finaleAt : now) - playingAt)) : 0
     );
     let idleLeft = $derived(idleDeadline ? Math.max(0, Math.ceil((idleDeadline - now) / 1000)) : 0);
-    let outroLeft = $derived(outroAt ? Math.max(0, Math.ceil((outroAt + OUTRO_SECONDS * 1000 - now) / 1000)) : 0);
+    let outroLeft = $derived(outroAt ? Math.max(0, OUTRO_SECONDS * 1000 - (now - outroAt)) : 0);
 
-    function navigate(scenarioId) {
-        const next = new URLSearchParams(params);
-        if (scenarioId) {
-            next.set('scenario', scenarioId);
-        } else {
-            next.delete('scenario');
-        }
-        const query = next.toString();
-        window.location.href = window.location.pathname + (query ? '?' + query : '');
+    function brickStyle(item) {
+        return `--brick: ${item.brick.color}; --ink: ${item.brick.ink};`;
     }
 
-    function finish() {
-        if (station) {
-            window.location.reload();
-        } else {
-            navigate(null);
-        }
+    function navigate(scenarioId) {
+        window.location.href = window.location.pathname + (scenarioId ? '?scenario=' + encodeURIComponent(scenarioId) : '');
+    }
+
+    function chooseMode(id) {
+        setMode(id);
+        mode = getMode();
     }
 
     function start() {
@@ -91,7 +89,7 @@
                 break;
             case 'phase':
                 phase = event.phase;
-                if (finalePhases.has(event.phase)) {
+                if (scenario.finale.includes(event.phase)) {
                     finaleAt = Date.now();
                     idleDeadline = 0;
                 }
@@ -103,11 +101,17 @@
                 idleDeadline = 0;
                 break;
             case 'end':
-                ending = outro(event);
+                ending = outro(scenario, event);
                 idleDeadline = 0;
                 outroAt = Date.now();
                 screen = 'outro';
                 break;
+        }
+    }
+
+    function handleProgress(progress) {
+        if (progress.name === 'HD Textures') {
+            texturesLoaded = progress.progress;
         }
     }
 
@@ -116,25 +120,40 @@
         return Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0');
     }
 
-    function onKeydown(event) {
+    function move(step) {
+        selected = (selected + step + scenarios.length) % scenarios.length;
+        document.querySelectorAll('.card')[selected]?.focus();
+    }
+
+    function confirm() {
         if (screen === 'home') {
-            if (event.key === 'ArrowRight' || event.key === 'ArrowDown') {
-                selected = (selected + 1) % scenarios.length;
-            } else if (event.key === 'ArrowLeft' || event.key === 'ArrowUp') {
-                selected = (selected + scenarios.length - 1) % scenarios.length;
-            } else if (event.key === 'Enter' || event.key === ' ') {
-                navigate(scenarios[selected].id);
-            } else {
-                return;
-            }
-            event.preventDefault();
-        } else if (screen === 'intro' && (event.key === 'Enter' || event.key === ' ')) {
-            event.preventDefault();
+            navigate(scenarios[selected].id);
+        } else if (screen === 'intro') {
             start();
-        } else if (screen === 'outro' && (event.key === 'Enter' || event.key === ' ')) {
-            event.preventDefault();
-            finish();
+        } else if (screen === 'outro') {
+            navigate(scenario.id);
         }
+    }
+
+    function back() {
+        if (screen === 'intro' || screen === 'outro') {
+            navigate(null);
+        }
+    }
+
+    function onKeydown(event) {
+        if (screen === 'home' && (event.key === 'ArrowRight' || event.key === 'ArrowDown')) {
+            move(1);
+        } else if (screen === 'home' && (event.key === 'ArrowLeft' || event.key === 'ArrowUp')) {
+            move(-1);
+        } else if (event.key === 'Enter' || (event.key === ' ' && screen !== 'home')) {
+            confirm();
+        } else if (event.key === 'Escape') {
+            back();
+        } else {
+            return;
+        }
+        event.preventDefault();
     }
 
     let pads = new Map();
@@ -144,30 +163,20 @@
             if (!pad) {
                 continue;
             }
-            const previous = pads.get(pad.index) || [];
+            const previous = pads.get(pad.index) || { buttons: [], axis: 0 };
             const pressed = pad.buttons.map((button) => button.pressed);
-            const down = (index) => pressed[index] && !previous[index];
-            pads.set(pad.index, pressed);
-
             const axis = pad.axes[0] || 0;
-            const previousAxis = pads.get('axis' + pad.index) || 0;
-            pads.set('axis' + pad.index, axis);
-            const right = down(15) || (axis > 0.6 && previousAxis <= 0.6);
-            const left = down(14) || (axis < -0.6 && previousAxis >= -0.6);
-            const confirm = down(0) || down(9);
+            pads.set(pad.index, { buttons: pressed, axis });
+            const down = (index) => pressed[index] && !previous.buttons[index];
 
-            if (screen === 'home') {
-                if (right) {
-                    selected = (selected + 1) % scenarios.length;
-                } else if (left) {
-                    selected = (selected + scenarios.length - 1) % scenarios.length;
-                } else if (confirm) {
-                    navigate(scenarios[selected].id);
-                }
-            } else if (screen === 'intro' && confirm) {
-                start();
-            } else if (screen === 'outro' && confirm) {
-                finish();
+            if (screen === 'home' && (down(15) || (axis > 0.6 && previous.axis <= 0.6))) {
+                move(1);
+            } else if (screen === 'home' && (down(14) || (axis < -0.6 && previous.axis >= -0.6))) {
+                move(-1);
+            } else if (down(0) || down(9)) {
+                confirm();
+            } else if (down(1)) {
+                back();
             }
         }
     }
@@ -180,7 +189,7 @@
 
         const bootedAt = Date.now();
         if (scenario) {
-            bootGame(canvas, gameArguments(scenario.id, params), { onEvent: handleEvent, onError: fail });
+            bootGame(canvas, scenario.id, { onEvent: handleEvent, onProgress: handleProgress, onError: fail });
         }
 
         let frame = 0;
@@ -193,7 +202,7 @@
             } else if (screen === 'starting' && now - bootedAt > LOAD_TIMEOUT + SETUP_TIMEOUT) {
                 fail('The scenario did not start');
             } else if (screen === 'outro' && outroLeft === 0) {
-                finish();
+                navigate(null);
             } else if (screen === 'error' && now - errorAt > ERROR_SECONDS * 1000) {
                 window.location.reload();
             }
@@ -210,73 +219,97 @@
 
 <canvas id="canvas" bind:this={canvas} tabindex="-1" oncontextmenu={(event) => event.preventDefault()}></canvas>
 
-<div class="layer">
+<div class="layer" style={scenario ? brickStyle(scenario) : ''}>
     {#if screen === 'home'}
         <main class="screen home">
             <header>
-                <h1>LEGO<sup>®</sup> Island</h1>
-                <p>Pick a game to play</p>
+                <img class="logo" src={logo} alt="LEGO Island" />
+                <p>Pick an adventure</p>
             </header>
             <div class="cards">
                 {#each scenarios as item, index (item.id)}
                     <button
                         class="card"
                         class:selected={index === selected}
+                        style={brickStyle(item)}
                         onclick={() => navigate(item.id)}
                         onmouseenter={() => (selected = index)}
+                        onfocus={() => (selected = index)}
                     >
-                        <img src={item.image} alt="" />
-                        <span class="card-body">
-                            <span class="card-title">{item.title}</span>
-                            <span class="card-blurb">{item.blurb}</span>
-                            <span class="chip">{item.duration}</span>
-                        </span>
+                        <span class="card-art"><img src={item.image} alt="" /></span>
+                        <span class="card-title">{item.title}</span>
+                        <span class="card-blurb">{item.blurb}</span>
+                        <span class="card-time">{item.duration}</span>
                     </button>
                 {/each}
             </div>
+            <footer class="modes">
+                <span class="modes-label">Graphics</span>
+                <span class="toggle" role="radiogroup" aria-label="Graphics">
+                    {#each modes as item (item.id)}
+                        <button
+                            role="radio"
+                            aria-checked={item.id === mode.id}
+                            class:active={item.id === mode.id}
+                            onclick={() => chooseMode(item.id)}>{item.label}</button
+                        >
+                    {/each}
+                </span>
+                <span class="modes-hint">{mode.description}</span>
+            </footer>
         </main>
     {:else if screen === 'intro'}
         <main class="screen intro">
-            <div class="intro-art">
-                <img src={scenario.image} alt="" />
-            </div>
-            <div class="intro-text">
-                <span class="chip">{scenario.duration}</span>
-                <h1>{scenario.title}</h1>
-                {#each scenario.intro as paragraph, index (index)}
-                    <p>{paragraph}</p>
-                {/each}
-                <ul class="controls">
-                    {#each scenario.controls as control (control.action)}
-                        <li>
-                            <span class="keys">
-                                {#each control.keys as key (key)}
-                                    <kbd>{key}</kbd>
-                                {/each}
-                            </span>
-                            <span>{control.action}</span>
-                        </li>
+            <img class="backdrop" src={scenario.image} alt="" />
+            <button class="back" onclick={() => navigate(null)}>← All games</button>
+            <div class="intro-card">
+                <div class="brick-frame"><img src={scenario.image} alt="" /></div>
+                <div class="intro-text">
+                    <span class="chip">{scenario.duration}</span>
+                    <h1>{scenario.title}</h1>
+                    {#each scenario.intro as paragraph, index (index)}
+                        <p>{paragraph}</p>
                     {/each}
-                </ul>
-                {#if ready}
-                    <button class="start" onclick={start}>Start</button>
-                {:else}
-                    <div class="loading"><span class="spinner"></span>Loading the island…</div>
-                {/if}
+                    <ul class="controls">
+                        {#each scenario.controls as control (control.action)}
+                            <li>
+                                <span class="keys">
+                                    {#each control.keys as key (key)}
+                                        <kbd>{key}</kbd>
+                                    {/each}
+                                </span>
+                                <span>{control.action}</span>
+                            </li>
+                        {/each}
+                    </ul>
+                    {#if ready}
+                        <button class="start" onclick={start}>Start</button>
+                    {:else}
+                        <div class="loading">
+                            <span class="spinner"></span>
+                            {texturesLoaded >= 0 && texturesLoaded < 100
+                                ? `Loading HD textures… ${texturesLoaded}%`
+                                : 'Loading the island…'}
+                        </div>
+                    {/if}
+                </div>
             </div>
-            {#if !station}
-                <button class="back" onclick={() => navigate(null)}>← All games</button>
-            {/if}
         </main>
     {:else if screen === 'starting'}
-        <main class="screen starting">
-            <div class="loading big"><span class="spinner"></span>Get ready…</div>
+        <main class="screen centered">
+            <img class="backdrop" src={scenario.image} alt="" />
+            <div class="message-card">
+                <span class="spinner big"></span>
+                <h2>Get ready…</h2>
+                <p>{scenario.title}</p>
+            </div>
         </main>
     {:else if screen === 'playing'}
-        {#if !finale && (phaseLabel(phase) || remaining)}
+        {#if !finale && (phaseText || remaining)}
             <div class="hud" class:warning={remaining > 0 && remaining <= TIMER_WARNING}>
-                {#if phaseLabel(phase)}
-                    <span class="hud-phase">{phaseLabel(phase)}</span>
+                <span class="hud-dot"></span>
+                {#if phaseText}
+                    <span class="hud-phase">{phaseText}</span>
                 {/if}
                 {#if remaining}
                     <span class="hud-time">{formatTime(remaining)}</span>
@@ -291,16 +324,32 @@
             </div>
         {/if}
     {:else if screen === 'outro'}
-        <main class="screen outro">
-            <h1>{ending.headline}</h1>
-            <p>{ending.message}</p>
-            <button class="start" onclick={finish}>{station ? 'Play again' : 'Back to all games'}</button>
-            <span class="countdown">Back to the start in {outroLeft}…</span>
+        <main class="screen centered">
+            <img class="backdrop" src={scenario.image} alt="" />
+            <div class="message-card">
+                {#if ending.badge}
+                    <div class="badge" style="--badge: {ending.badge.color}">
+                        <span class="badge-brick"></span>
+                        <span class="badge-label">{ending.badge.label}</span>
+                    </div>
+                {/if}
+                <h1>{ending.headline}</h1>
+                <p>{ending.message}</p>
+                <div class="actions">
+                    <button class="start" onclick={() => navigate(scenario.id)}>Play again</button>
+                    <button class="secondary" onclick={() => navigate(null)}>All games</button>
+                </div>
+                <div class="countdown">
+                    <span class="countdown-bar" style="transform: scaleX({outroLeft / (OUTRO_SECONDS * 1000)})"></span>
+                </div>
+            </div>
         </main>
     {:else if screen === 'error'}
-        <main class="screen outro">
-            <h1>Oops!</h1>
-            <p>Something went wrong on the island. Restarting…</p>
+        <main class="screen centered">
+            <div class="message-card">
+                <h1>Oops!</h1>
+                <p>Something went wrong on the island. Restarting…</p>
+            </div>
         </main>
     {/if}
 </div>
@@ -332,193 +381,327 @@
         inset: 0;
         box-sizing: border-box;
         pointer-events: auto;
-        background: radial-gradient(ellipse at top, #2b2b2b 0%, #0d0d0d 70%);
+        background: #000000;
         color: var(--text);
-        overflow: hidden;
+        overflow-x: hidden;
+        overflow-y: auto;
+    }
+
+    h1,
+    h2,
+    .card-title,
+    .start,
+    .secondary,
+    .hud {
+        font-family: var(--display-font);
     }
 
     .home {
         display: flex;
         flex-direction: column;
         align-items: center;
-        justify-content: center;
-        gap: 4vh;
-        padding: 4vh 4vw;
+        justify-content: space-between;
+        padding: 4vh 3.5vw 3.5vh;
+        background:
+            radial-gradient(ellipse 90% 60% at 50% 110%, rgba(0, 85, 191, 0.45) 0%, rgba(0, 85, 191, 0) 70%),
+            radial-gradient(ellipse 60% 40% at 50% -10%, rgba(242, 205, 55, 0.12) 0%, rgba(242, 205, 55, 0) 70%),
+            #000000;
+    }
+
+    .home::before {
+        content: '';
+        position: absolute;
+        inset: 0;
+        background-image: radial-gradient(circle, rgba(255, 255, 255, 0.05) 0 6px, transparent 7px);
+        background-size: 30px 30px;
+        mask-image: linear-gradient(to bottom, transparent 20%, #000000 100%);
+        pointer-events: none;
     }
 
     header {
-        text-align: center;
+        position: relative;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
     }
 
-    h1 {
-        margin: 0;
-        color: var(--gold);
-        font-size: clamp(2rem, 5vw, 4.5rem);
-        line-height: 1.1;
-    }
-
-    sup {
-        font-size: 0.4em;
+    .logo {
+        width: clamp(260px, 30vw, 560px);
+        mix-blend-mode: lighten;
     }
 
     header p {
-        margin: 1vh 0 0;
-        font-size: clamp(1.1rem, 2vw, 1.8rem);
-        color: var(--text-muted);
+        margin: 0.4vh 0 0;
+        font-family: var(--display-font);
+        font-size: clamp(1.2rem, 2.1vw, 2.2rem);
+        color: var(--text);
+        letter-spacing: 0.02em;
     }
 
     .cards {
+        position: relative;
         display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
-        gap: 2.5vw;
+        grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+        gap: 2vw;
         width: 100%;
-        max-width: 1500px;
+        max-width: 1800px;
+    }
+
+    .card,
+    .brick-frame {
+        position: relative;
+        background: var(--brick);
+        color: var(--ink);
+        border-radius: 12px;
+        box-shadow:
+            inset 0 -7px 0 rgba(0, 0, 0, 0.22),
+            inset 0 2px 0 rgba(255, 255, 255, 0.25),
+            0 14px 30px rgba(0, 0, 0, 0.55);
+    }
+
+    .card::before,
+    .brick-frame::before,
+    .badge-brick::before {
+        content: '';
+        position: absolute;
+        left: 10px;
+        right: 10px;
+        top: -13px;
+        height: 14px;
+        background: linear-gradient(to bottom, rgba(255, 255, 255, 0.35), rgba(255, 255, 255, 0) 70%), var(--brick);
+        mask: var(--studs) 0 0 / 40px 14px repeat-x;
     }
 
     .card {
         display: flex;
         flex-direction: column;
-        padding: 0;
-        border: 3px solid var(--border);
-        border-radius: 18px;
-        background: var(--panel);
-        color: inherit;
+        gap: 0.55em;
+        margin-top: 14px;
+        padding: 10px 10px 1.2em;
+        border: none;
         font: inherit;
         text-align: left;
         cursor: pointer;
-        overflow: hidden;
-        transition: transform 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+        transition:
+            transform 0.18s ease,
+            box-shadow 0.18s ease;
     }
 
     .card.selected {
-        border-color: var(--gold);
-        box-shadow: 0 0 30px var(--gold-glow);
-        transform: translateY(-4px);
+        transform: translateY(-10px) scale(1.03);
+        box-shadow:
+            inset 0 -7px 0 rgba(0, 0, 0, 0.22),
+            inset 0 2px 0 rgba(255, 255, 255, 0.25),
+            0 0 0 4px #ffffff,
+            0 22px 40px rgba(0, 0, 0, 0.7);
     }
 
-    .card img {
+    .card:focus-visible {
+        outline: none;
+    }
+
+    .card-art img,
+    .brick-frame img {
+        display: block;
         width: 100%;
         aspect-ratio: 4 / 3;
         object-fit: cover;
-        display: block;
-    }
-
-    .card-body {
-        display: flex;
-        flex-direction: column;
-        gap: 0.7em;
-        padding: 1.2em 1.4em 1.5em;
-        flex: 1;
+        border-radius: 7px;
+        box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.25);
     }
 
     .card-title {
-        font-size: clamp(1.2rem, 1.8vw, 1.8rem);
-        font-weight: bold;
-        color: var(--text);
+        padding: 0.2em 0.45em 0;
+        font-size: clamp(1.05rem, 1.45vw, 1.75rem);
+        line-height: 1.15;
     }
 
     .card-blurb {
-        font-size: clamp(0.95rem, 1.2vw, 1.2rem);
-        color: var(--text-muted);
-        line-height: 1.45;
         flex: 1;
+        padding: 0 0.6em;
+        font-size: clamp(0.85rem, 1vw, 1.2rem);
+        line-height: 1.4;
+        opacity: 0.9;
     }
 
+    .card-time,
     .chip {
         align-self: flex-start;
-        padding: 0.35em 0.9em;
+        padding: 0.3em 0.85em;
         border-radius: 999px;
-        background: var(--gold-surface);
-        border: 1px solid var(--gold-border);
-        color: var(--gold);
-        font-size: clamp(0.85rem, 1vw, 1.05rem);
+        font-size: clamp(0.8rem, 0.9vw, 1.05rem);
         font-weight: bold;
+    }
+
+    .card-time {
+        margin: 0 0.6em;
+        background: rgba(0, 0, 0, 0.2);
+    }
+
+    .modes {
+        position: relative;
+        display: flex;
+        align-items: center;
+        gap: 1em;
+        font-size: clamp(0.9rem, 1vw, 1.15rem);
+        color: var(--text-muted);
+    }
+
+    .modes-label {
+        text-transform: uppercase;
+        letter-spacing: 0.12em;
+        font-size: 0.85em;
+    }
+
+    .toggle {
+        display: inline-flex;
+        padding: 4px;
+        border-radius: 999px;
+        background: rgba(255, 255, 255, 0.08);
+        border: 1px solid rgba(255, 255, 255, 0.15);
+    }
+
+    .toggle button {
+        padding: 0.45em 1.3em;
+        border: none;
+        border-radius: 999px;
+        background: transparent;
+        color: var(--text);
+        font: inherit;
+        font-weight: bold;
+        cursor: pointer;
+    }
+
+    .toggle button.active {
+        background: #ffffff;
+        color: #111111;
+    }
+
+    .modes-hint {
+        min-width: 22em;
+    }
+
+    .backdrop {
+        position: fixed;
+        inset: -60px;
+        width: calc(100% + 120px);
+        height: calc(100% + 120px);
+        object-fit: cover;
+        filter: blur(30px) brightness(0.32) saturate(1.3);
     }
 
     .intro {
         display: grid;
-        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-        align-items: center;
-        gap: 4vw;
-        padding: 6vh 6vw;
+        padding: 6vh 5vw;
     }
 
-    .intro-art img {
+    .intro-card {
+        position: relative;
+        display: grid;
+        grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
+        align-items: center;
+        gap: 4vw;
         width: 100%;
-        aspect-ratio: 4 / 3;
-        object-fit: cover;
-        border-radius: 20px;
-        border: 3px solid var(--border);
-        box-shadow: 0 10px 40px rgba(0, 0, 0, 0.6);
+        max-width: 1600px;
+        margin: auto;
+    }
+
+    .brick-frame {
+        padding: 14px;
     }
 
     .intro-text {
         display: flex;
         flex-direction: column;
-        gap: 2.2vh;
+        gap: 2vh;
+    }
+
+    .chip {
+        background: var(--brick);
+        color: var(--ink);
+    }
+
+    h1 {
+        margin: 0;
+        color: #ffffff;
+        font-size: clamp(2.2rem, 4.2vw, 4.6rem);
+        line-height: 1.05;
     }
 
     .intro-text p {
         margin: 0;
-        font-size: clamp(1.05rem, 1.6vw, 1.6rem);
+        font-size: clamp(1.05rem, 1.5vw, 1.7rem);
         line-height: 1.5;
-        color: var(--text-muted);
+        color: var(--text);
     }
 
     .controls {
         list-style: none;
-        margin: 1vh 0;
+        margin: 0.5vh 0;
         padding: 0;
-        display: grid;
-        gap: 1vh;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 1.2vh 2.2vw;
     }
 
     .controls li {
         display: flex;
         align-items: center;
-        gap: 1em;
-        font-size: clamp(1rem, 1.3vw, 1.3rem);
+        gap: 0.6em;
+        font-size: clamp(0.95rem, 1.2vw, 1.35rem);
+        color: var(--text-muted);
     }
 
     .keys {
         display: inline-flex;
-        gap: 0.4em;
-        min-width: 6.5em;
+        gap: 0.3em;
     }
 
     kbd {
         display: inline-block;
-        min-width: 1.6em;
-        padding: 0.2em 0.5em;
-        border: 2px solid var(--border-light);
-        border-bottom-width: 4px;
+        min-width: 1.5em;
+        padding: 0.15em 0.5em;
         border-radius: 8px;
-        background: var(--panel);
-        color: var(--text);
+        background: #ffffff;
+        color: #111111;
+        box-shadow: inset 0 -4px 0 rgba(0, 0, 0, 0.25);
         font-family: inherit;
+        font-weight: bold;
         text-align: center;
+    }
+
+    .start,
+    .secondary {
+        padding: 0.5em 2em;
+        border: none;
+        border-radius: 999px;
+        font-size: clamp(1.4rem, 2.3vw, 2.5rem);
+        cursor: pointer;
     }
 
     .start {
         align-self: flex-start;
         margin-top: 1vh;
-        padding: 0.55em 2.2em;
-        border: none;
-        border-radius: 999px;
-        background: var(--gold);
-        color: #1a1a1a;
-        font: inherit;
-        font-size: clamp(1.4rem, 2.4vw, 2.4rem);
-        font-weight: bold;
-        cursor: pointer;
-        box-shadow: 0 0 0 0 var(--gold-glow);
+        background: var(--brick);
+        color: var(--ink);
+        box-shadow:
+            inset 0 -6px 0 rgba(0, 0, 0, 0.25),
+            0 0 0 0 rgba(255, 255, 255, 0.5);
         animation: pulse 1.8s ease-in-out infinite;
+    }
+
+    .secondary {
+        background: rgba(255, 255, 255, 0.12);
+        color: #ffffff;
+        font-size: clamp(1.1rem, 1.7vw, 1.9rem);
     }
 
     @keyframes pulse {
         50% {
-            box-shadow: 0 0 0 18px rgba(255, 215, 0, 0);
-            transform: scale(1.03);
+            box-shadow:
+                inset 0 -6px 0 rgba(0, 0, 0, 0.25),
+                0 0 0 16px rgba(255, 255, 255, 0);
+            transform: scale(1.04);
         }
     }
 
@@ -527,22 +710,23 @@
         align-items: center;
         gap: 0.8em;
         margin-top: 1vh;
-        font-size: clamp(1.1rem, 1.6vw, 1.6rem);
+        font-size: clamp(1.1rem, 1.6vw, 1.7rem);
         color: var(--text-muted);
-    }
-
-    .loading.big {
-        font-size: clamp(1.6rem, 3vw, 3rem);
-        color: var(--text);
     }
 
     .spinner {
         width: 1.1em;
         height: 1.1em;
-        border: 0.18em solid var(--border-light);
-        border-top-color: var(--gold);
+        border: 0.18em solid rgba(255, 255, 255, 0.2);
+        border-top-color: var(--brick, #ffffff);
         border-radius: 50%;
         animation: spin 0.9s linear infinite;
+    }
+
+    .spinner.big {
+        width: 3.2rem;
+        height: 3.2rem;
+        border-width: 0.4rem;
     }
 
     @keyframes spin {
@@ -553,48 +737,117 @@
 
     .back {
         position: absolute;
+        top: 3.5vh;
         left: 3vw;
-        bottom: 3vh;
-        padding: 0.5em 1em;
-        border: 2px solid var(--border);
+        z-index: 1;
+        padding: 0.55em 1.2em;
+        border: none;
         border-radius: 999px;
-        background: transparent;
-        color: var(--text-muted);
+        background: rgba(255, 255, 255, 0.12);
+        color: var(--text);
         font: inherit;
-        font-size: clamp(0.9rem, 1.1vw, 1.1rem);
+        font-size: clamp(0.95rem, 1.1vw, 1.2rem);
         cursor: pointer;
     }
 
-    .starting,
-    .outro {
+    .centered {
+        display: grid;
+        padding: 6vh 8vw;
+    }
+
+    .message-card {
+        position: relative;
         display: flex;
         flex-direction: column;
         align-items: center;
-        justify-content: center;
-        gap: 3vh;
+        gap: 2.5vh;
+        max-width: 1000px;
+        margin: auto;
         text-align: center;
-        padding: 6vh 10vw;
     }
 
-    .outro h1 {
-        font-size: clamp(2.6rem, 7vw, 6.5rem);
+    .message-card h1 {
+        font-size: clamp(2.8rem, 6.5vw, 6.5rem);
     }
 
-    .outro p {
+    .message-card h2 {
         margin: 0;
-        max-width: 900px;
-        font-size: clamp(1.2rem, 2.2vw, 2.2rem);
-        line-height: 1.45;
-        color: var(--text);
+        font-size: clamp(2rem, 4vw, 4rem);
     }
 
-    .outro .start {
-        align-self: center;
+    .message-card p {
+        margin: 0;
+        font-size: clamp(1.2rem, 2.1vw, 2.2rem);
+        line-height: 1.45;
+    }
+
+    .badge {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 1.6vh;
+        --brick: var(--badge);
+    }
+
+    .badge-brick {
+        position: relative;
+        width: 130px;
+        height: 78px;
+        margin-top: 14px;
+        border-radius: 12px;
+        background: var(--badge);
+        box-shadow:
+            inset 0 -9px 0 rgba(0, 0, 0, 0.22),
+            inset 0 3px 0 rgba(255, 255, 255, 0.3),
+            0 12px 30px rgba(0, 0, 0, 0.6);
+        animation: drop 0.6s cubic-bezier(0.3, 1.6, 0.5, 1) both;
+    }
+
+    .badge-brick::before {
+        left: 15px;
+        right: 15px;
+        top: -15px;
+        height: 16px;
+        mask-size: 50px 16px;
+    }
+
+    .badge-label {
+        font-family: var(--display-font);
+        font-size: clamp(1.1rem, 1.6vw, 1.7rem);
+        color: var(--badge);
+    }
+
+    @keyframes drop {
+        from {
+            opacity: 0;
+            transform: translateY(-60px) rotate(-8deg);
+        }
+    }
+
+    .actions {
+        display: flex;
+        gap: 1.5vw;
+        margin-top: 1vh;
+    }
+
+    .actions .start {
+        align-self: auto;
+        margin-top: 0;
     }
 
     .countdown {
-        font-size: clamp(0.95rem, 1.3vw, 1.3rem);
-        color: var(--text-muted);
+        width: min(420px, 60vw);
+        height: 6px;
+        border-radius: 3px;
+        background: rgba(255, 255, 255, 0.15);
+        overflow: hidden;
+    }
+
+    .countdown-bar {
+        display: block;
+        height: 100%;
+        background: var(--brick);
+        transform-origin: left;
     }
 
     .hud {
@@ -604,20 +857,26 @@
         transform: translateX(-50%);
         display: flex;
         align-items: center;
-        gap: 1em;
-        padding: 0.45em 1.2em;
+        gap: 0.8em;
+        padding: 0.45em 1.2em 0.45em 0.9em;
         border-radius: 999px;
-        background: rgba(0, 0, 0, 0.65);
-        border: 2px solid rgba(255, 255, 255, 0.15);
-        color: var(--text);
-        font-size: clamp(1rem, 1.6vw, 1.6rem);
-        font-weight: bold;
+        background: rgba(0, 0, 0, 0.7);
+        border: 2px solid rgba(255, 255, 255, 0.18);
+        color: #ffffff;
+        font-size: clamp(1rem, 1.6vw, 1.7rem);
         white-space: nowrap;
+    }
+
+    .hud-dot {
+        width: 0.75em;
+        height: 0.75em;
+        border-radius: 50%;
+        background: var(--brick);
     }
 
     .hud-time {
         font-variant-numeric: tabular-nums;
-        color: var(--gold);
+        color: #ffd23f;
     }
 
     .hud.warning .hud-time {
@@ -635,15 +894,14 @@
         gap: 1vh;
         padding: 3vh 4vw;
         border-radius: 24px;
-        background: rgba(0, 0, 0, 0.82);
-        border: 3px solid var(--gold);
-        color: var(--text);
+        background: rgba(0, 0, 0, 0.85);
+        border: 3px solid var(--brick);
+        color: #ffffff;
         text-align: center;
     }
 
     .idle h2 {
         margin: 0;
-        color: var(--gold);
         font-size: clamp(1.8rem, 3.5vw, 3.5rem);
     }
 
@@ -653,18 +911,21 @@
     }
 
     .idle-count {
+        font-family: var(--display-font);
         font-size: clamp(2.4rem, 5vw, 5rem);
-        font-weight: bold;
         font-variant-numeric: tabular-nums;
     }
 
     @media (max-aspect-ratio: 1 / 1) {
         .intro {
-            grid-template-columns: 1fr;
-            align-content: center;
+            padding-top: 10vh;
         }
 
-        .intro-art {
+        .intro-card {
+            grid-template-columns: 1fr;
+        }
+
+        .brick-frame {
             max-width: 70vw;
             justify-self: center;
         }

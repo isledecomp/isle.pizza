@@ -1,8 +1,9 @@
-import { createReadStream, existsSync, statSync } from 'fs';
+import { createReadStream, existsSync, readFileSync, statSync } from 'fs';
 import { fileURLToPath } from 'url';
 import { join } from 'path';
 import { defineConfig } from 'vite';
 import { svelte } from '@sveltejs/vite-plugin-svelte';
+import { kioskGameScript } from './game-script.js';
 
 const kioskDir = fileURLToPath(new URL('.', import.meta.url));
 const repoDir = join(kioskDir, '..');
@@ -12,6 +13,11 @@ const sharedFiles = {
     configureServer(server) {
         server.middlewares.use((req, res, next) => {
             const pathname = decodeURIComponent(new URL(req.url, 'http://localhost').pathname).replace(/\/{2,}/g, '/');
+            if (pathname === '/kiosk/isle.js' && existsSync(join(kioskDir, 'public/isle.js'))) {
+                res.setHeader('Content-Type', 'text/javascript');
+                res.end(kioskGameScript(readFileSync(join(kioskDir, 'public/isle.js'), 'utf8')));
+                return;
+            }
             if (!pathname.startsWith('/LEGO/') && pathname !== '/favicon.png') {
                 return next();
             }

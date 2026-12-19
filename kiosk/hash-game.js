@@ -1,17 +1,10 @@
 import { createHash } from 'crypto';
 import { existsSync, readFileSync, writeFileSync, unlinkSync } from 'fs';
+import { kioskGameScript, replaceOnce } from './game-script.js';
 
 const dist = new URL('../dist-kiosk/kiosk/', import.meta.url);
 const file = (name) => new URL(name, dist);
 const hash = (data) => createHash('sha256').update(data).digest('hex').slice(0, 12);
-
-function replaceOnce(text, search, replacement, name) {
-    const parts = text.split(search);
-    if (parts.length !== 2) {
-        throw new Error(`Expected exactly one ${search} in ${name}, found ${parts.length - 1}`);
-    }
-    return parts.join(replacement);
-}
 
 if (!existsSync(file('isle.js')) || !existsSync(file('isle.wasm'))) {
     console.error('Missing kiosk/public/isle.js or isle.wasm: copy them from a kiosk branch web build first.');
@@ -23,7 +16,12 @@ const wasmName = `isle.${hash(wasm)}.wasm`;
 writeFileSync(file(wasmName), wasm);
 unlinkSync(file('isle.wasm'));
 
-const js = replaceOnce(readFileSync(file('isle.js'), 'utf8'), '"isle.wasm"', JSON.stringify(wasmName), 'isle.js');
+const js = replaceOnce(
+    kioskGameScript(readFileSync(file('isle.js'), 'utf8')),
+    '"isle.wasm"',
+    JSON.stringify(wasmName),
+    'isle.js'
+);
 const jsName = `isle.${hash(js)}.js`;
 writeFileSync(file(jsName), js);
 unlinkSync(file('isle.js'));
