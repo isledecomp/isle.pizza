@@ -9,3 +9,5 @@ save-editor.bin
 .env
 .env.*
 .env.local
+dist-kiosk
+kiosk/public/isle.*
