@@ -1,6 +1,6 @@
 <script>
     import { onMount } from 'svelte';
-    import logo from '../../public/images/island.webp';
+    import logo from './images/logo.webp';
     import { scenarios, findScenario, outro } from './scenarios.js';
     import { modes, getMode, setMode } from './modes.js';
     import { bootGame, startGame } from './game.js';
@@ -11,8 +11,14 @@
     const SETUP_TIMEOUT = 90000;
     const TIMER_WARNING = 15000;
 
-    const params = new URLSearchParams(window.location.search);
-    const scenario = findScenario(params.get('scenario'));
+    const NEXT_KEY = 'kiosk-next';
+    const requested = sessionStorage.getItem(NEXT_KEY) || new URLSearchParams(window.location.search).get('scenario');
+    sessionStorage.removeItem(NEXT_KEY);
+    if (window.location.search) {
+        history.replaceState(null, '', window.location.pathname);
+    }
+    const scenario = findScenario(requested);
+    let leaving = false;
 
     let canvas = $state();
     let screen = $state(scenario ? 'intro' : 'home');
@@ -43,7 +49,21 @@
     }
 
     function navigate(scenarioId) {
-        window.location.href = window.location.pathname + (scenarioId ? '?scenario=' + encodeURIComponent(scenarioId) : '');
+        if (leaving) {
+            return;
+        }
+        leaving = true;
+        if (scenarioId) {
+            sessionStorage.setItem(NEXT_KEY, scenarioId);
+        }
+        window.location.replace(window.location.pathname);
+    }
+
+    function resumeAudio() {
+        const context = window.Module?.SDL3?.audioContext;
+        if (context && context.state !== 'running') {
+            context.resume();
+        }
     }
 
     function chooseMode(id) {
@@ -56,6 +76,7 @@
             return;
         }
         screen = 'starting';
+        resumeAudio();
         startGame();
         canvas?.focus();
     }
@@ -182,12 +203,13 @@
     }
 
     onMount(() => {
-        if (params.get('scenario') && !scenario) {
-            navigate(null);
-            return;
-        }
-
         const bootedAt = Date.now();
+        const gestures = ['pointerup', 'touchend', 'click', 'keydown'];
+        for (const type of gestures) {
+            window.addEventListener(type, resumeAudio, true);
+        }
+        const onPageShow = (event) => event.persisted && window.location.reload();
+        window.addEventListener('pageshow', onPageShow);
         if (scenario) {
             bootGame(canvas, scenario.id, { onEvent: handleEvent, onProgress: handleProgress, onError: fail });
         }
@@ -204,14 +226,20 @@
             } else if (screen === 'outro' && outroLeft === 0) {
                 navigate(null);
             } else if (screen === 'error' && now - errorAt > ERROR_SECONDS * 1000) {
-                window.location.reload();
+                navigate(null);
             }
 
             frame = requestAnimationFrame(loop);
         };
         frame = requestAnimationFrame(loop);
 
-        return () => cancelAnimationFrame(frame);
+        return () => {
+            cancelAnimationFrame(frame);
+            for (const type of gestures) {
+                window.removeEventListener(type, resumeAudio, true);
+            }
+            window.removeEventListener('pageshow', onPageShow);
+        };
     });
 </script>
 
@@ -348,7 +376,7 @@
         <main class="screen centered">
             <div class="message-card">
                 <h1>Oops!</h1>
-                <p>Something went wrong on the island. Restarting…</p>
+                <p>Something went wrong on the island. Back to the start in a moment…</p>
             </div>
         </main>
     {/if}
@@ -390,18 +418,22 @@
     h1,
     h2,
     .card-title,
-    .start,
-    .secondary,
     .hud {
         font-family: var(--display-font);
     }
 
     .home {
+        --gap: clamp(12px, 1.6vw, 32px);
+        --card-w: clamp(
+            190px,
+            min(calc((100vw - 7vw - 4 * var(--gap)) / 5), calc((100vh - 300px) * 1.05)),
+            380px
+        );
         display: flex;
         flex-direction: column;
         align-items: center;
-        justify-content: space-between;
-        padding: 4vh 3.5vw 3.5vh;
+        gap: clamp(8px, 2.5vh, 44px);
+        padding: 3vh 0;
         background:
             radial-gradient(ellipse 90% 60% at 50% 110%, rgba(0, 85, 191, 0.45) 0%, rgba(0, 85, 191, 0) 70%),
             radial-gradient(ellipse 60% 40% at 50% -10%, rgba(242, 205, 55, 0.12) 0%, rgba(242, 205, 55, 0) 70%),
@@ -423,28 +455,37 @@
         display: flex;
         flex-direction: column;
         align-items: center;
+        margin-top: auto;
     }
 
     .logo {
-        width: clamp(260px, 30vw, 560px);
-        mix-blend-mode: lighten;
+        height: clamp(54px, 15vh, 190px);
+        filter: drop-shadow(0 6px 14px rgba(0, 0, 0, 0.6));
     }
 
     header p {
-        margin: 0.4vh 0 0;
+        margin: 0.6vh 0 0;
         font-family: var(--display-font);
-        font-size: clamp(1.2rem, 2.1vw, 2.2rem);
+        font-size: clamp(1rem, min(2.1vw, 3.4vh), 2.2rem);
         color: var(--text);
         letter-spacing: 0.02em;
     }
 
     .cards {
         position: relative;
-        display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-        gap: 2vw;
+        display: flex;
+        gap: var(--gap);
+        box-sizing: border-box;
         width: 100%;
-        max-width: 1800px;
+        padding: 26px 3.5vw 24px;
+        overflow-x: auto;
+        scroll-snap-type: x proximity;
+        scroll-padding: 0 3.5vw;
+        scrollbar-width: none;
+    }
+
+    .cards::-webkit-scrollbar {
+        display: none;
     }
 
     .card,
@@ -469,15 +510,17 @@
         top: -13px;
         height: 14px;
         background: linear-gradient(to bottom, rgba(255, 255, 255, 0.35), rgba(255, 255, 255, 0) 70%), var(--brick);
-        mask: var(--studs) 0 0 / 40px 14px repeat-x;
+        mask: var(--studs) 0 0 / 40px 14px space no-repeat;
     }
 
     .card {
+        container-type: inline-size;
+        flex: 0 0 var(--card-w);
         display: flex;
         flex-direction: column;
         gap: 0.55em;
-        margin-top: 14px;
         padding: 10px 10px 1.2em;
+        scroll-snap-align: center;
         border: none;
         font: inherit;
         text-align: left;
@@ -488,16 +531,28 @@
     }
 
     .card.selected {
-        transform: translateY(-10px) scale(1.03);
+        transform: translateY(-6px);
         box-shadow:
             inset 0 -7px 0 rgba(0, 0, 0, 0.22),
             inset 0 2px 0 rgba(255, 255, 255, 0.25),
-            0 0 0 4px #ffffff,
-            0 22px 40px rgba(0, 0, 0, 0.7);
+            0 0 0 3px rgba(255, 255, 255, 0.9),
+            0 18px 34px rgba(0, 0, 0, 0.65);
+    }
+
+    .card:first-child {
+        margin-left: auto;
+    }
+
+    .card:last-child {
+        margin-right: auto;
     }
 
     .card:focus-visible {
         outline: none;
+    }
+
+    .card-art img {
+        aspect-ratio: 16 / 11;
     }
 
     .card-art img,
@@ -512,14 +567,14 @@
 
     .card-title {
         padding: 0.2em 0.45em 0;
-        font-size: clamp(1.05rem, 1.45vw, 1.75rem);
+        font-size: clamp(1rem, 7.6cqi, 1.75rem);
         line-height: 1.15;
     }
 
     .card-blurb {
         flex: 1;
-        padding: 0 0.6em;
-        font-size: clamp(0.85rem, 1vw, 1.2rem);
+        padding: 0 0.75em;
+        font-size: clamp(0.8rem, 5.3cqi, 1.2rem);
         line-height: 1.4;
         opacity: 0.9;
     }
@@ -535,14 +590,19 @@
 
     .card-time {
         margin: 0 0.6em;
+        font-size: clamp(0.75rem, 4.6cqi, 1.05rem);
         background: rgba(0, 0, 0, 0.2);
     }
 
     .modes {
         position: relative;
         display: flex;
+        flex-wrap: wrap;
+        justify-content: center;
         align-items: center;
-        gap: 1em;
+        gap: 0.6em 1em;
+        margin-bottom: auto;
+        padding: 0 3.5vw;
         font-size: clamp(0.9rem, 1vw, 1.15rem);
         color: var(--text-muted);
     }
@@ -578,7 +638,7 @@
     }
 
     .modes-hint {
-        min-width: 22em;
+        min-width: 18em;
     }
 
     .backdrop {
@@ -608,6 +668,14 @@
 
     .brick-frame {
         padding: 14px;
+    }
+
+    .brick-frame::before {
+        left: 14px;
+        right: 14px;
+        top: -19px;
+        height: 20px;
+        mask-size: 58px 20px;
     }
 
     .intro-text {
@@ -672,11 +740,18 @@
 
     .start,
     .secondary {
-        padding: 0.5em 2em;
-        border: none;
-        border-radius: 999px;
-        font-size: clamp(1.4rem, 2.3vw, 2.5rem);
+        min-width: 9em;
+        padding: 0.7em 1.8em;
+        border: 1px solid transparent;
+        border-radius: 10px;
+        font: inherit;
+        font-size: clamp(1.05rem, 1.4vw, 1.5rem);
+        font-weight: 600;
+        letter-spacing: 0.01em;
         cursor: pointer;
+        transition:
+            background-color 0.15s ease,
+            filter 0.15s ease;
     }
 
     .start {
@@ -684,25 +759,21 @@
         margin-top: 1vh;
         background: var(--brick);
         color: var(--ink);
-        box-shadow:
-            inset 0 -6px 0 rgba(0, 0, 0, 0.25),
-            0 0 0 0 rgba(255, 255, 255, 0.5);
-        animation: pulse 1.8s ease-in-out infinite;
+        box-shadow: 0 2px 10px rgba(0, 0, 0, 0.35);
+    }
+
+    .start:hover {
+        filter: brightness(1.08);
     }
 
     .secondary {
-        background: rgba(255, 255, 255, 0.12);
+        background: transparent;
+        border-color: rgba(255, 255, 255, 0.35);
         color: #ffffff;
-        font-size: clamp(1.1rem, 1.7vw, 1.9rem);
     }
 
-    @keyframes pulse {
-        50% {
-            box-shadow:
-                inset 0 -6px 0 rgba(0, 0, 0, 0.25),
-                0 0 0 16px rgba(255, 255, 255, 0);
-            transform: scale(1.04);
-        }
+    .secondary:hover {
+        background: rgba(255, 255, 255, 0.08);
     }
 
     .loading {
