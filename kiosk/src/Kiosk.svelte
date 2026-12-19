@@ -1,11 +1,13 @@
 <script>
     import { onMount } from 'svelte';
     import logo from './images/logo.webp';
+    import qrImage from './images/isle-pizza-qr.svg';
     import { scenarios, findScenario, outro } from './scenarios.js';
     import { modes, getMode, setMode } from './modes.js';
     import { bootGame, startGame } from './game.js';
 
     const OUTRO_SECONDS = 15;
+    const TOUCH_HINT_MS = 7000;
     const ERROR_SECONDS = 8;
     const LOAD_TIMEOUT = 120000;
     const SETUP_TIMEOUT = 90000;
@@ -31,6 +33,7 @@
     let idleDeadline = $state(0);
     let ending = $state(null);
     let outroAt = $state(0);
+    let hintAt = $state(0);
     let errorAt = $state(0);
     let now = $state(Date.now());
     let selected = $state(0);
@@ -44,6 +47,12 @@
     );
     let idleLeft = $derived(idleDeadline ? Math.max(0, Math.ceil((idleDeadline - now) / 1000)) : 0);
     let outroLeft = $derived(outroAt ? Math.max(0, OUTRO_SECONDS * 1000 - (now - outroAt)) : 0);
+
+    function showTouchHint(phaseId) {
+        if (touch && !hintAt && scenario.touchHintPhases?.includes(phaseId)) {
+            hintAt = Date.now();
+        }
+    }
 
     function brickStyle(item) {
         return `--brick: ${item.brick.color}; --ink: ${item.brick.ink};`;
@@ -108,9 +117,11 @@
                 phase = event.phase;
                 screen = 'playing';
                 canvas?.focus();
+                showTouchHint(event.phase);
                 break;
             case 'phase':
                 phase = event.phase;
+                showTouchHint(event.phase);
                 if (scenario.finale.includes(event.phase)) {
                     finaleAt = Date.now();
                     idleDeadline = 0;
@@ -348,6 +359,9 @@
                 {/if}
             </div>
         {/if}
+        {#if hintAt && now - hintAt < TOUCH_HINT_MS}
+            <div class="touch-hint">Put a finger anywhere and slide it to move</div>
+        {/if}
         {#if idleLeft > 0}
             <div class="idle">
                 <h2>Still there?</h2>
@@ -373,6 +387,13 @@
                 </div>
                 <div class="countdown">
                     <span class="countdown-bar" style="transform: scaleX({outroLeft / (OUTRO_SECONDS * 1000)})"></span>
+                </div>
+                <div class="take-home">
+                    <img class="qr" src={qrImage} alt="" />
+                    <p>
+                        Want more? The whole game is free to play at <strong>isle.pizza</strong>, on your phone, tablet
+                        or computer.
+                    </p>
                 </div>
             </div>
         </main>
@@ -478,10 +499,14 @@
     .cards {
         position: relative;
         min-height: 0;
-        display: flex;
-        gap: var(--gap);
+        display: grid;
+        grid-auto-flow: column;
+        grid-auto-columns: var(--card-w);
+        grid-template-rows: minmax(56px, 1fr) auto auto auto;
+        column-gap: var(--gap);
         box-sizing: border-box;
-        width: 100%;
+        width: max-content;
+        max-width: 100%;
         padding: 26px 3.5vw 24px;
         overflow-x: auto;
         scroll-snap-type: x proximity;
@@ -519,11 +544,11 @@
     }
 
     .card {
-        container-type: inline-size;
-        flex: 0 0 var(--card-w);
-        display: flex;
-        flex-direction: column;
-        gap: 0.55em;
+        --card-inner: calc(var(--card-w) - 20px);
+        grid-row: span 4;
+        display: grid;
+        grid-template-rows: subgrid;
+        row-gap: 0.55em;
         padding: 10px 10px 1.2em;
         scroll-snap-align: center;
         border: none;
@@ -544,22 +569,13 @@
             0 18px 34px rgba(0, 0, 0, 0.65);
     }
 
-    .card:first-child {
-        margin-left: auto;
-    }
-
-    .card:last-child {
-        margin-right: auto;
-    }
-
     .card:focus-visible {
         outline: none;
     }
 
     .card-art {
         display: block;
-        flex: 0 1 auto;
-        min-height: 56px;
+        min-height: 0;
         overflow: hidden;
         border-radius: 7px;
     }
@@ -580,16 +596,14 @@
     }
 
     .card-title {
-        flex-shrink: 0;
         padding: 0.2em 0.45em 0;
-        font-size: clamp(1rem, 7.6cqi, 1.75rem);
+        font-size: clamp(1rem, calc(var(--card-inner) * 0.076), 1.75rem);
         line-height: 1.15;
     }
 
     .card-blurb {
-        flex: 1 0 auto;
         padding: 0 0.75em;
-        font-size: clamp(0.8rem, 5.3cqi, 1.2rem);
+        font-size: clamp(0.8rem, calc(var(--card-inner) * 0.053), 1.2rem);
         line-height: 1.4;
         opacity: 0.9;
     }
@@ -604,9 +618,9 @@
     }
 
     .card-time {
-        flex-shrink: 0;
+        justify-self: start;
         margin: 0 0.6em;
-        font-size: clamp(0.75rem, 4.6cqi, 1.05rem);
+        font-size: clamp(0.75rem, calc(var(--card-inner) * 0.046), 1.05rem);
         background: rgba(0, 0, 0, 0.2);
     }
 
@@ -881,6 +895,38 @@
         line-height: 1.45;
     }
 
+    .take-home {
+        display: flex;
+        align-items: center;
+        gap: 1.1em;
+        max-width: 34em;
+        margin-top: 1vh;
+        padding: 0.8em 1.1em;
+        border: 1px solid rgba(255, 255, 255, 0.16);
+        border-radius: 14px;
+        background: rgba(0, 0, 0, 0.35);
+        text-align: left;
+    }
+
+    .message-card .take-home p {
+        font-size: clamp(0.95rem, 1.35vw, 1.35rem);
+        line-height: 1.4;
+        color: var(--text-muted);
+    }
+
+    .take-home strong {
+        color: #ffd23f;
+    }
+
+    .qr {
+        flex: none;
+        width: clamp(64px, 11vh, 120px);
+        height: auto;
+        padding: 6px;
+        border-radius: 8px;
+        background: #ffffff;
+    }
+
     .badge {
         display: flex;
         flex-direction: column;
@@ -948,6 +994,35 @@
         height: 100%;
         background: var(--brick);
         transform-origin: left;
+    }
+
+    .touch-hint {
+        position: absolute;
+        bottom: 9vh;
+        left: 50%;
+        padding: 0.6em 1.3em;
+        border-radius: 999px;
+        background: rgba(0, 0, 0, 0.7);
+        border: 2px solid rgba(255, 255, 255, 0.18);
+        color: var(--text);
+        font-size: clamp(1rem, 1.6vw, 1.5rem);
+        white-space: nowrap;
+        pointer-events: none;
+        transform: translateX(-50%);
+        animation: touch-hint 7s ease forwards;
+    }
+
+    @keyframes touch-hint {
+        0% {
+            opacity: 0;
+        }
+        8%,
+        85% {
+            opacity: 1;
+        }
+        100% {
+            opacity: 0;
+        }
     }
 
     .hud {

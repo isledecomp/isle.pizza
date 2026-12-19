@@ -69,6 +69,7 @@ export const scenarios = [
             'Once it’s finished, you’re off to the starting line for a lap around the bay against two other racers.'
         ],
         controls: [{ keys: ['Drag'], touch: ['Drag'], action: 'Build with the pieces' }, ...drive],
+        touchHintPhases: ['race'],
         phases: {
             build: 'Build your jet ski',
             buildAssist: 'Let’s finish it together',
@@ -91,6 +92,7 @@ export const scenarios = [
             'Follow the buoys around the bay and try to beat the other two racers to the finish line.'
         ],
         controls: drive,
+        touchHintPhases: ['race'],
         phases: {
             race: 'Race!',
             raceResult: 'Finish!'
@@ -110,6 +112,7 @@ export const scenarios = [
             'Hop on your skateboard and ride it over to the police station. What could possibly go wrong?'
         ],
         controls: drive,
+        touchHintPhases: ['delivery'],
         phases: {
             pizzeria: 'Pick up the pizza',
             delivery: 'Take the pizza to the jail',
@@ -130,12 +133,13 @@ export const scenarios = [
         blurb: 'Two people need a lift to the hospital. Sirens on!',
         image: ambulanceImage,
         brick: bricks.green,
-        duration: 'About 5 minutes',
+        duration: 'About 6 minutes',
         intro: [
             'The doctor needs your help: someone is waiting at the police station, and someone else at the pizzeria.',
             'Drive the ambulance to both, let the paramedics load them up, then race everyone back to the hospital. The quicker you are, the better your score.'
         ],
         controls: drive,
+        touchHintPhases: ['patients'],
         phases: {
             doctor: 'Listen to the doctor',
             patients: 'Pick up both patients',
@@ -159,6 +163,7 @@ export const scenarios = [
             'Find the car, hook it up, and tow it back to the garage as fast as you can.'
         ],
         controls: drive,
+        touchHintPhases: ['findCar'],
         phases: {
             findCar: 'Find the broken-down race car',
             towBack: 'Tow it back to the garage',
@@ -175,11 +180,13 @@ export const scenarios = [
         brick: bricks.lime,
         duration: '3 minutes',
         intro: [
-            'You’re Pepper Roni, standing outside the Information Center with the whole island in front of you.',
+            'You’re Pepper Roni. Infoman sends you off to the pizzeria, and from there the whole island is yours.',
             'Wander around, look inside the buildings, or hop on a vehicle and go for a ride.'
         ],
         controls: walk,
+        touchHintPhases: ['explore'],
         phases: {
+            welcome: 'Off to the pizzeria',
             explore: 'Explore the island'
         },
         finale: [],
