@@ -35,6 +35,7 @@
     let now = $state(Date.now());
     let selected = $state(0);
     let mode = $state(getMode());
+    const touch = window.matchMedia('(pointer: coarse)').matches;
 
     let finale = $derived(!!scenario && scenario.finale.includes(phase));
     let phaseText = $derived(scenario?.phases[phase] || '');
@@ -298,11 +299,14 @@
                     {#each scenario.intro as paragraph, index (index)}
                         <p>{paragraph}</p>
                     {/each}
+                    {#if touch}
+                        <p class="controls-lead">Put a finger anywhere on the game and slide it to move.</p>
+                    {/if}
                     <ul class="controls">
                         {#each scenario.controls as control (control.action)}
                             <li>
                                 <span class="keys">
-                                    {#each control.keys as key (key)}
+                                    {#each touch && control.touch ? control.touch : control.keys as key (key)}
                                         <kbd>{key}</kbd>
                                     {/each}
                                 </span>
@@ -473,6 +477,7 @@
 
     .cards {
         position: relative;
+        min-height: 0;
         display: flex;
         gap: var(--gap);
         box-sizing: border-box;
@@ -551,7 +556,16 @@
         outline: none;
     }
 
+    .card-art {
+        display: block;
+        flex: 0 1 auto;
+        min-height: 56px;
+        overflow: hidden;
+        border-radius: 7px;
+    }
+
     .card-art img {
+        height: 100%;
         aspect-ratio: 16 / 11;
     }
 
@@ -566,13 +580,14 @@
     }
 
     .card-title {
+        flex-shrink: 0;
         padding: 0.2em 0.45em 0;
         font-size: clamp(1rem, 7.6cqi, 1.75rem);
         line-height: 1.15;
     }
 
     .card-blurb {
-        flex: 1;
+        flex: 1 0 auto;
         padding: 0 0.75em;
         font-size: clamp(0.8rem, 5.3cqi, 1.2rem);
         line-height: 1.4;
@@ -589,9 +604,17 @@
     }
 
     .card-time {
+        flex-shrink: 0;
         margin: 0 0.6em;
         font-size: clamp(0.75rem, 4.6cqi, 1.05rem);
         background: rgba(0, 0, 0, 0.2);
+    }
+
+    @media (max-height: 460px) {
+        header p,
+        .card-blurb {
+            display: none;
+        }
     }
 
     .modes {
@@ -701,6 +724,12 @@
         font-size: clamp(1.05rem, 1.5vw, 1.7rem);
         line-height: 1.5;
         color: var(--text);
+    }
+
+    .controls-lead {
+        margin: 0.5vh 0 0;
+        font-size: clamp(0.95rem, 1.2vw, 1.35rem);
+        color: var(--text-muted);
     }
 
     .controls {

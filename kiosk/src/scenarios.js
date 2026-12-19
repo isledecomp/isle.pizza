@@ -3,19 +3,27 @@ import raceImage from './images/race.webp';
 import pizzaImage from './images/pizza.webp';
 import ambulanceImage from './images/ambulance.webp';
 import towTruckImage from './images/towtrack.webp';
+import exploreImage from './images/explore.webp';
 
 const bricks = {
     yellow: { color: '#f2cd37', ink: '#1d1d1b' },
     blue: { color: '#0055bf', ink: '#ffffff' },
     red: { color: '#c91a09', ink: '#ffffff' },
     green: { color: '#237841', ink: '#ffffff' },
-    orange: { color: '#fe8a18', ink: '#1d1d1b' }
+    orange: { color: '#fe8a18', ink: '#1d1d1b' },
+    lime: { color: '#a5ca18', ink: '#1d1d1b' }
 };
 
 const drive = [
-    { keys: ['↑'], action: 'Go' },
-    { keys: ['←', '→'], action: 'Steer' },
-    { keys: ['↓'], action: 'Slow down' }
+    { keys: ['↑'], touch: ['Slide ↑'], action: 'Go' },
+    { keys: ['←', '→'], touch: ['Slide ← →'], action: 'Steer' },
+    { keys: ['↓'], touch: ['Slide ↓'], action: 'Slow down' }
+];
+
+const walk = [
+    { keys: ['↑'], touch: ['Slide ↑'], action: 'Walk' },
+    { keys: ['←', '→'], touch: ['Slide ← →'], action: 'Turn' },
+    { keys: ['Click'], touch: ['Tap'], action: 'Hop on a vehicle' }
 ];
 
 const medals = {
@@ -60,7 +68,7 @@ export const scenarios = [
             'First, build your jet ski. Drag each piece from the shelf onto the model and it clicks into place.',
             'Once it’s finished, you’re off to the starting line for a lap around the bay against two other racers.'
         ],
-        controls: [{ keys: ['Drag'], action: 'Build with the pieces' }, ...drive],
+        controls: [{ keys: ['Drag'], touch: ['Drag'], action: 'Build with the pieces' }, ...drive],
         phases: {
             build: 'Build your jet ski',
             buildAssist: 'Let’s finish it together',
@@ -158,6 +166,24 @@ export const scenarios = [
         },
         finale: ['towDone'],
         result: missionResult('The race car is safely back at the garage. Nice towing!')
+    },
+    {
+        id: 'free-roam',
+        title: 'Explore the island',
+        blurb: 'No missions, no rush. Go wherever you like.',
+        image: exploreImage,
+        brick: bricks.lime,
+        duration: '3 minutes',
+        intro: [
+            'You’re Pepper Roni, standing outside the Information Center with the whole island in front of you.',
+            'Wander around, look inside the buildings, or hop on a vehicle and go for a ride.'
+        ],
+        controls: walk,
+        phases: {
+            explore: 'Explore the island'
+        },
+        finale: [],
+        timeUp: { headline: 'What a trip!', message: 'That’s your three minutes. Thanks for exploring LEGO Island.' }
     }
 ];
 
@@ -167,11 +193,11 @@ export function findScenario(id) {
 
 export function outro(scenario, end) {
     if (end.reason === 'completed') {
-        return scenario.result(end.result || {}) || { headline: 'Well done!', message: 'Thanks for playing LEGO Island.' };
+        return scenario.result?.(end.result || {}) || { headline: 'Well done!', message: 'Thanks for playing LEGO Island.' };
     }
 
     if (end.reason === 'timeout') {
-        return { headline: 'Time’s up!', message: 'Thanks for playing LEGO Island.' };
+        return scenario.timeUp || { headline: 'Time’s up!', message: 'Thanks for playing LEGO Island.' };
     }
 
     if (end.reason === 'idle') {
