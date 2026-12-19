@@ -1,26 +1,13 @@
-const OVERRIDES = [
-    ['time', '--time-limit'],
-    ['idle', '--idle-timeout'],
-    ['laps', '--laps'],
-    ['build', '--build-time']
-];
+import { CONFIG_PATH, getMode, writeConfig } from './modes.js';
 
-export function gameArguments(scenarioId, params) {
-    const args = ['--scenario', scenarioId, '--wait-for-start'];
-    for (const [param, flag] of OVERRIDES) {
-        const value = params.get(param);
-        if (value !== null && /^\d+$/.test(value)) {
-            args.push(flag, value);
-        }
-    }
-    return args;
-}
-
-export function bootGame(canvas, args, { onEvent, onError }) {
+export async function bootGame(canvas, scenarioId, { onEvent, onProgress, onError }) {
     canvas.addEventListener('kiosk', (event) => onEvent(event.detail));
+    canvas.addEventListener('extensionProgress', (event) => onProgress(event.detail));
+
+    await writeConfig(getMode());
 
     window.Module = {
-        arguments: args,
+        arguments: ['--ini', CONFIG_PATH, '--scenario', scenarioId, '--wait-for-start'],
         canvas,
         print: (...text) => console.log(...text),
         printErr: (...text) => console.info(...text),
@@ -53,8 +40,4 @@ export function bootGame(canvas, args, { onEvent, onError }) {
 
 export function startGame() {
     window.Module?._Kiosk_Start?.();
-}
-
-export function abortGame() {
-    window.Module?._Kiosk_Abort?.();
 }

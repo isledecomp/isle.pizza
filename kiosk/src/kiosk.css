@@ -1,13 +1,8 @@
 :root {
-    --gold: #ffd700;
-    --gold-glow: rgba(255, 215, 0, 0.35);
-    --gold-surface: rgba(255, 215, 0, 0.12);
-    --gold-border: rgba(255, 215, 0, 0.4);
-    --text: #f0f0f0;
-    --text-muted: #c0c0c0;
-    --panel: #1f1f1f;
-    --border: #3a3a3a;
-    --border-light: #555;
+    --text: #f4f4f4;
+    --text-muted: #c4c8d0;
+    --display-font: 'Arial Rounded MT Bold', 'Arial Rounded MT', 'Trebuchet MS', Arial, Helvetica, sans-serif;
+    --studs: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='40' height='14'%3E%3Crect x='9' y='0' width='22' height='18' rx='5'/%3E%3C/svg%3E");
 }
 
 html,
@@ -29,6 +24,6 @@ button {
 }
 
 button:focus-visible {
-    outline: 3px solid var(--gold);
+    outline: 3px solid #ffffff;
     outline-offset: 3px;
 }

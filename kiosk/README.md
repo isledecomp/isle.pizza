@@ -1,12 +1,12 @@
 # LEGO Island kiosk
 
-A standalone page for exhibitions: visitors pick a short, bounded scenario, read a splash screen that explains it,
-play, and get an outro screen before the page returns to the start. Every visit is a fresh page load, so no state
-carries over from one visitor to the next and nothing is saved.
+A standalone page for exhibitions: visitors pick a short scenario, read a splash screen that explains it, play, and
+get an outro screen before the page returns to the start. Every visit is a fresh page load, so nothing carries over
+from one visitor to the next and nothing is saved.
 
 It needs a game build from the isle-portable `kiosk` branch, which adds the kiosk extension. The main site is not
-involved: the kiosk has its own Vite config, its own output folder and its own deploy script, and only files under
-`/kiosk/` are uploaded.
+involved: the kiosk has its own Vite config, output folder and deploy script, and only files under `/kiosk/` are
+uploaded.
 
 ## Scenarios
 
@@ -15,36 +15,28 @@ involved: the kiosk has its own Vite config, its own output folder and its own d
 | `jetski-build-race` | Build the jet ski, then race it (1 lap). After 90 s of building, the remaining pieces are placed for the visitor. | 300 s |
 | `jetski-race` | Race a ready-made jet ski (1 lap). | 180 s |
 | `pizza-brickster` | Pepper takes Papa Brickolini's pizza to the jail; ends with the Brickster's escape. The helicopter counts as built. | 240 s |
+| `ambulance` | The doctor's mission: pick up the patients at the police station and the pizzeria, then drive back to the hospital. Each pickup finishes on its own a few seconds after the paramedics arrive. | 360 s |
+| `tow-truck` | Nubby's mission: find the broken-down race car, hook it up and tow it back to the garage. | 240 s |
 
 A session ends when the scenario is finished, the time limit runs out, or nobody has touched the controls for 60 s
-(a "Still there?" warning appears 10 s before). Leaving buttons (info, exit, the hands on the handlebars) are disabled,
-and so are Escape, saving and the menus.
+(a "Still there?" warning appears 10 s before). The time limit stops counting once the ending scene starts. Leaving
+buttons (info, exit, the hands on the handlebars) are disabled, and so are Escape, saving and the menus.
 
-## URLs
+## Using it
 
-- Pick from all scenarios: `https://isle.pizza/kiosk/` (dev: `https://dev.isle.pizza/kiosk/index.html`)
-- One scenario: `?scenario=jetski-race`
-- Dedicated station for one scenario (the outro returns to that scenario's intro instead of the list):
-  `?scenario=jetski-race&station=1`
-
-Optional overrides, kept when the page returns to the start:
-
-| Parameter | Meaning |
-| --- | --- |
-| `time` | Time limit in seconds (0 = none) |
-| `idle` | Idle timeout in seconds (0 = none) |
-| `laps` | Laps in the race scenarios |
-| `build` | Seconds of building before pieces are placed automatically (0 = never) |
-
-The intro, outro and list can also be driven with Enter/Space or a gamepad (A or Start), and the list with the arrow
-keys or the d-pad.
+- `https://isle.pizza/kiosk/` (dev: `https://dev.isle.pizza/kiosk/index.html`) shows all scenarios. There is nothing to
+  configure: the only setting is the Original/Modern graphics switch at the bottom of the start screen, which matches
+  the Classic and Modern presets on the main site's Configure page and is remembered by the browser.
+- Mouse, touch, Enter/Space, arrow keys and a gamepad (A or Start, d-pad, B to go back) all work on the kiosk screens.
+- The game reads its settings from `kiosk.ini` in the browser's private storage for isle.pizza, so the main site's own
+  settings are never used or changed.
 
 ## Running it on a kiosk machine
 
 - Chrome or Edge in kiosk mode, for example
-  `chrome --kiosk --autoplay-policy=no-user-gesture-required "https://isle.pizza/kiosk/?scenario=jetski-race&station=1"`.
+  `chrome --kiosk --autoplay-policy=no-user-gesture-required "https://isle.pizza/kiosk/"`.
   The autoplay flag keeps audio from waiting for a user gesture.
-- The build scenario needs a mouse or touchscreen for dragging pieces. Racing works with arrow keys, a gamepad or touch.
+- The build scenario needs a mouse or touchscreen for dragging pieces. Driving works with arrow keys, a gamepad or touch.
 - The page streams the game from isle.pizza. Without a reliable connection, use the native build instead (below).
 
 ## Native
@@ -58,11 +50,21 @@ isle --list-scenarios
 
 The game exits when the scenario ends, so a launcher script can show its own screens and start it again.
 
+## Adding a scenario
+
+1. In isle-portable, add a step function and a `Scenario` entry under `extensions/src/kiosk/` (see `towtrack.cpp` for a
+   small one) and list it in `extensions/src/kiosk/scenarios.cpp`. The step function sets the game up from the
+   Information Center, calls `Playing(phase)` whenever the visitor's goal changes, `BeginFinale(phase)` when the ending
+   scene starts and `End("completed", result)` when it is over.
+2. Here, add an entry with the same `id` to `kiosk/src/scenarios.js`: card text, brick colour, picture, intro,
+   controls, a label for each phase and the outro for its result. Pictures go in `kiosk/src/images/`.
+
 ## Building and deploying
 
 1. Build the web game on the isle-portable `kiosk` branch and copy `isle.js` and `isle.wasm` into `kiosk/public/`
    (gitignored).
 2. `npm run kiosk:dev` serves the page at `http://localhost:5174/kiosk/` with the game data from `LEGO/`.
-3. `npm run kiosk:build` writes `dist-kiosk/kiosk/` with hashed game files.
+3. `npm run kiosk:build` writes `dist-kiosk/kiosk/` with hashed game files, and points the game's language lookup at
+   `kiosk.ini`.
 4. `npm run kiosk:deploy -- dev` (or `production`) builds and uploads `dist-kiosk/kiosk/` to R2 under `kiosk/`. Purge the
    Cloudflare cache afterwards.
