@@ -17,10 +17,13 @@ uploaded.
 | `pizza-brickster` | Pepper takes Papa Brickolini's pizza to the jail; ends with the Brickster's escape. The helicopter counts as built. | 240 s |
 | `ambulance` | The doctor's mission: pick up the patients at the police station and the pizzeria, then drive back to the hospital. Each pickup finishes on its own a few seconds after the paramedics arrive. | 360 s |
 | `tow-truck` | Nubby's mission: find the broken-down race car, hook it up and tow it back to the garage. | 240 s |
+| `free-roam` | Pepper starts outside the Information Center and can go anywhere, including the buildings, races and vehicles, until the time runs out. | 180 s |
 
 A session ends when the scenario is finished, the time limit runs out, or nobody has touched the controls for 60 s
-(a "Still there?" warning appears 10 s before). The time limit stops counting once the ending scene starts. Leaving
-buttons (info, exit, the hands on the handlebars) are disabled, and so are Escape, saving and the menus.
+(a "Still there?" warning appears 10 s before). The time limit stops counting once the ending scene starts. Info
+buttons, the registration book, Escape, saving and the menus are disabled. Getting on and off vehicles is disabled too,
+except in `free-roam`. Background scenes that the game starts by itself are held back until play begins and during the
+ending scene, so they don't talk over the scenario.
 
 ## Using it
 
@@ -28,6 +31,8 @@ buttons (info, exit, the hands on the handlebars) are disabled, and so are Escap
   configure: the only setting is the Original/Modern graphics switch at the bottom of the start screen, which matches
   the Classic and Modern presets on the main site's Configure page and is remembered by the browser.
 - Mouse, touch, Enter/Space, arrow keys and a gamepad (A or Start, d-pad, B to go back) all work on the kiosk screens.
+- On touchscreens the game uses the on-screen joystick (touch anywhere and slide), and the splash screen shows touch
+  instructions instead of keys.
 - The game reads its settings from `kiosk.ini` in the browser's private storage for isle.pizza, so the main site's own
   settings are never used or changed.
 
@@ -55,9 +60,11 @@ The game exits when the scenario ends, so a launcher script can show its own scr
 1. In isle-portable, add a step function and a `Scenario` entry under `extensions/src/kiosk/` (see `towtrack.cpp` for a
    small one) and list it in `extensions/src/kiosk/scenarios.cpp`. The step function sets the game up from the
    Information Center, calls `Playing(phase)` whenever the visitor's goal changes, `BeginFinale(phase)` when the ending
-   scene starts and `End("completed", result)` when it is over.
+   scene starts and `End("completed", result)` when it is over. A scenario without a goal (like `freeroam.cpp`) just
+   calls `Playing` and lets the time limit end it; set `allowsExits` if visitors may get on and off vehicles.
 2. Here, add an entry with the same `id` to `kiosk/src/scenarios.js`: card text, brick colour, picture, intro,
-   controls, a label for each phase and the outro for its result. Pictures go in `kiosk/src/images/`.
+   controls (with `touch` labels for touchscreens), a label for each phase and the outro for its result, or `timeUp`
+   for one shown when the time runs out. Pictures go in `kiosk/src/images/`.
 
 ## Building and deploying
 
