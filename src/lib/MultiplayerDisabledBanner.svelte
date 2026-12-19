@@ -4,7 +4,7 @@
 
 {#if $multiplayerDisabled}
     <blockquote class="error-box">
-        <p>Multiplayer support is not enabled on this server. This feature is unavailable.</p>
+        <p>The multiplayer server could not be reached. This feature is unavailable.</p>
     </blockquote>
 {/if}
 

@@ -60,8 +60,10 @@
         'Come on back sometime and build on that.',
     ];
     let publicRooms = [];
-    let browserFetching = false;
+    let browserRequest = null;
     let browserPollInterval = null;
+    let browserActive = false;
+    let browserVisit = 0;
     let browserInitialized = false;
     const browserGraceLeft = Math.max(0, BROWSER_GRACE_MS - (performance.now() - browserGraceStart));
     let showBrowserRows = browserGraceLeft === 0;
@@ -115,29 +117,43 @@
     // Poll public rooms when no room is active
     $: {
         const shouldPollBrowser = !hasRoom && $currentPage === 'multiplayer' && !$gameRunning;
-        if (shouldPollBrowser && !browserPollInterval) {
-            const p = fetchPublicRooms();
-            p.then(success => {
-              multiplayerDisabled.set(!success);
-              if (success) {
-                browserPollInterval = setInterval(fetchPublicRooms, 3000);
-              } else {
-                const elements = document.querySelectorAll('.mp-panel');
-                elements.forEach((el) => {
-                  el.inert = true;
-                  el.style.opacity = '0.3';
-                });
-              }
-            });
-        } else if (!shouldPollBrowser && browserPollInterval) {
-            clearInterval(browserPollInterval);
-            browserPollInterval = null;
+        if (shouldPollBrowser && !browserActive) {
+            browserActive = true;
+            startBrowserPolling();
+        } else if (!shouldPollBrowser && browserActive) {
+            browserActive = false;
+            stopBrowserPolling();
         }
     }
 
-    async function fetchPublicRooms() {
-        if (browserFetching) return;
-        browserFetching = true;
+    // The first request of each visit decides whether the relay is reachable
+    async function startBrowserPolling() {
+        const visit = ++browserVisit;
+        const reachable = await fetchPublicRooms();
+        if (visit !== browserVisit) return;
+        multiplayerDisabled.set(!reachable);
+        if (reachable) {
+            browserPollInterval = setInterval(fetchPublicRooms, 3000);
+        } else {
+            publicRooms = [];
+            console.warn(`Multiplayer relay server not reachable at ${RELAY_HTTP}/rooms`);
+        }
+    }
+
+    function stopBrowserPolling() {
+        browserVisit++;
+        clearInterval(browserPollInterval);
+        browserPollInterval = null;
+    }
+
+    function fetchPublicRooms() {
+        if (!browserRequest) {
+            browserRequest = requestPublicRooms().finally(() => { browserRequest = null; });
+        }
+        return browserRequest;
+    }
+
+    async function requestPublicRooms() {
         try {
             const res = await fetch(`${RELAY_HTTP}/rooms`);
             if (!res.ok) throw new Error(`HTTP ${res.status}`);
@@ -145,13 +161,11 @@
             publicRooms = data.rooms;
             return true;
         } catch {
-            console.warn(`Multiplayer support is not enabled at ${RELAY_HTTP}/rooms`);
             return false;
         } finally {
             browserInitialized = true;
             clearTimeout(browserGraceTimeout);
             showBrowserRows = true;
-            browserFetching = false;
         }
     }
 
@@ -207,17 +221,16 @@
     onDestroy(() => {
         stopPolling();
         clearTimeout(browserGraceTimeout);
-        if (browserPollInterval) {
-            clearInterval(browserPollInterval);
-            browserPollInterval = null;
-        }
+        stopBrowserPolling();
     });
 </script>
 
 <div id="multiplayer-page" class="page-content">
     <BackButton />
     <OpfsDisabledBanner />
-    <MultiplayerDisabledBanner />
+    {#if !hasRoom}
+        <MultiplayerDisabledBanner />
+    {/if}
     <div class="page-inner-content config-layout">
         <div class="config-art-panel">
             <PanningImage src="images/multi.webp" alt="LEGO Island Multiplayer" duration={45} />
@@ -235,7 +248,7 @@
             <p class="mp-description">Explore LEGO Island together with other players. Create an island and share the link to get started.</p>
 
             {#if !hasRoom}
-                <div class="mp-panel">
+                <div class="mp-panel" class:mp-panel-disabled={$multiplayerDisabled} inert={$multiplayerDisabled}>
                     <div class="mp-action-bar">
                         <button class="preset-btn mp-create-main" onclick={handleCreateRoom} disabled={creating || $opfsDisabled}>
                             {#if isPrivate}
@@ -424,6 +437,11 @@
         display: flex;
         flex-direction: column;
         overflow: hidden;
+    }
+
+    .mp-panel-disabled {
+        opacity: 0.3;
+        pointer-events: none;
     }
 
     .mp-action-bar {
