@@ -98,6 +98,7 @@
                 'Max Allowed Extras': '20',
                 'Lighting Model': '0',
                 'Render Style': '1',
+                'System Cursors': false,
                 ...Object.fromEntries(EXTRAS.map(name => [name, false]))
             }, 'en'));
         } else if (preset === 'modern') {
@@ -111,6 +112,7 @@
                 'Max Allowed Extras': '40',
                 'Lighting Model': '1',
                 'Render Style': '0',
+                'System Cursors': true,
                 'Texture Loader': true,
                 'HD Music': !$extraAssets || $extraAssets.includes('hdmusic.si'),
                 'Widescreen Backgrounds': !$extraAssets || $extraAssets.includes('widescreen.si')

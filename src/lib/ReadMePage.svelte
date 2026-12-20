@@ -38,6 +38,10 @@
 
     const changelogItems = [
         { id: 'cl14', title: 'December 2026', items: [
+            { type: 'New', text: 'Use system cursors setting in Controls: shows your system\'s own mouse pointer instead of the game\'s cursors. Modern Mode turns it on' },
+            { type: 'Improved', text: 'The mouse pointer is the game\'s own arrow and hourglass again, just like in the original' },
+            { type: 'Improved', text: 'More of the game now runs on its original code instead of rewritten parts, including sound, video and keyboard input' },
+            { type: 'Improved', text: 'Sounds move between your speakers and change pitch as they pass by the way they did in the original, and the pause between the LEGO and Mindscape logos is back to its original length' },
             { type: 'Improved', text: 'Screen transitions now cover the whole screen in widescreen, not just the 4:3 area in the middle' },
             { type: 'Improved', text: 'The menu buttons are now real links, so you can open a page in a new tab or copy its link' },
             { type: 'Improved', text: 'Web build updated to Emscripten 7.0.5 and miniaudio 0.11.26' },
@@ -48,6 +52,11 @@
             { type: 'Fixed', text: 'Sounds around you crackled when they or the camera moved quickly, most noticeably when spinning the Third Person Camera' },
             { type: 'Fixed', text: 'Third Person Camera: cutscenes now take over the camera the way they do in first person, and the player no longer ends up halfway into the road or floating in the air after a scene' },
             { type: 'Fixed', text: 'Third Person Camera: the view now stays in first person in mission vehicles like the tow truck, and turning the camera no longer bends the pitch of sounds' },
+            { type: 'Fixed', text: 'Third Person Camera: after a cutscene the camera could stay in first person until you moved, and it didn\'t always come back after races' },
+            { type: 'Fixed', text: 'Third Person Camera: scrolling and turning the camera did nothing in Act 2, your character could keep walking after switching back to first person, and turning on a slope made it float or sink into the ground' },
+            { type: 'Fixed', text: 'Third Person Camera: with the Virtual Gamepad, the movement stick could stay stuck after lifting your finger' },
+            { type: 'Fixed', text: 'Multiplayer: other players could be invisible while driving the tow truck or the ambulance' },
+            { type: 'Fixed', text: 'Multiplayer: crash after going to Act 2 or Act 3 and back, and other players froze in place after you left a scene you were playing together' },
             { type: 'Fixed', text: 'Crash when knocking over a character after leaving the island and coming back' },
             { type: 'Fixed', text: 'Rare crash right at startup' },
             { type: 'Fixed', text: 'Crashes and hangs when switching acts or jumping to an ending with the debug menu' },
