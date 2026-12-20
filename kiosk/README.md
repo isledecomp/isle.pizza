@@ -69,9 +69,10 @@ loading screen is gone it holds still for a moment, then the scenario's scenes, 
   browser then saves the whole game, about 1.6 GB for both graphics settings, the current setting first, and keeps
   it for good. A note in the bottom-right corner of the start screen shows the progress and says "Ready to play
   offline" when it is done. Saving only runs while the start screen is showing, picks up where it stopped after a
-  reload, and needs a normal browser profile (incognito and guest windows have too little storage). After that the
-  kiosk runs without a connection, and updates arrive the next time it is online. `?offline=0` turns it off again
-  and removes the saved copy. Without `?offline` the page streams the game and saves nothing.
+  reload, and needs Chrome or Edge with a normal browser profile (incognito and guest windows have too little
+  storage, and Safari can delete a site's saved data after about a week without a visit). After that the kiosk runs
+  without a connection, and updates arrive the next time it is online. `?offline=0` turns it off again and removes
+  the saved copy. Without `?offline` the page streams the game and saves nothing.
 - Have the machine reopen the kiosk URL if the browser exits or shows its own error page (for example a launcher or
   scheduled task that restarts the browser). The page recovers from game problems by itself, but not from the browser
   failing to load the page at all.
