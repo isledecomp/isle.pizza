@@ -179,7 +179,7 @@ export const scenarios = [
     {
         id: 'free-roam',
         title: 'Explore the island',
-        blurb: 'No missions, no rush. Go wherever you like.',
+        blurb: 'No missions. Three minutes to go wherever you like.',
         image: exploreImage,
         brick: bricks.lime,
         duration: '3 minutes',
