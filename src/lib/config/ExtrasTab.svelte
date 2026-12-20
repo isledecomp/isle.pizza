@@ -23,7 +23,7 @@
         <div class="config-card-content" class:open={openSection === 'extensions'}>
             <div class="toggle-group">
                 <div class="toggle-switch">
-                    <label><input type="checkbox" id="check-hd-textures" name="Texture Loader" bind:checked={$settings['Texture Loader']} disabled={opfsDisabled}><span class="toggle-slider"></span><span class="toggle-label">HD Textures <span class="toggle-badge">+25MB</span></span></label>
+                    <label><input type="checkbox" id="check-hd-textures" name="Texture Loader" bind:checked={$settings['Texture Loader']} disabled={opfsDisabled}><span class="toggle-slider"></span><span class="toggle-label">HD Textures <span class="toggle-badge">+87MB</span></span></label>
                     <span class="tooltip-trigger">?<span class="tooltip-content">Enhance the game's visuals with high-definition textures.</span></span>
                 </div>
                 <div class="toggle-switch">
