@@ -73,6 +73,7 @@
     <header>
         <img src={logo} alt="LEGO Island" />
         <h1>Pick an adventure</h1>
+        <p class="scroll">Scroll for more ↓</p>
         {#if touch}
             <p><Icon name="tap" /> Tap a picture</p>
         {:else}
@@ -272,6 +273,7 @@
         font-size: 1.14em;
     }
 
+    .scroll,
     .minutes {
         display: none;
     }
@@ -444,7 +446,7 @@
             --gap: clamp(12px, 3.5dvmin, 18px);
             --edge: 5px;
             grid-template-columns: 93%;
-            grid-template-rows: auto minmax(calc(var(--rows) * 126px), 1fr) auto;
+            grid-template-rows: auto minmax(calc(var(--rows) * 116px), 1fr) auto;
             gap: max(19px, 3dvh);
             padding-block: 2.5dvh;
             overflow-y: auto;
@@ -516,6 +518,12 @@
         .modes { flex-wrap: wrap; }
     }
 
+    @media (max-width: 530px) and (max-height: 530px) {
+        .home { grid-template-rows: auto 480px auto; }
+        header img { grid-row: span 2; }
+        .scroll { display: block; justify-self: center; margin: 0; }
+    }
+
     @media (width > 530px) and (max-width: 640px) and (aspect-ratio > 1/1) {
         .card-title { font-size: 15px; }
         .home { font-size: 14px; }
@@ -553,7 +561,8 @@
         .paged h1 { display: none; }
     }
 
-    @media (width > 530px) and (max-height: 440px) {
+    @media (width > 530px) and (max-height: 440px),
+        (min-width: 430px) and (530px < height <= 600px) and (orientation: portrait) {
         .card {
             grid-template-columns: min(44%, 100% - 93px) 1fr;
             grid-template-rows: 1fr auto auto 1fr;
@@ -566,6 +575,7 @@
 
         .card-title {
             padding: 0 .15em 0 0;
+            font-size: clamp(15px, 4.1dvmin, 16.5px);
             grid-row: 2;
         }
 
