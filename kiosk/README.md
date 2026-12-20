@@ -28,19 +28,22 @@ ending scene, so they don't talk over the scenario.
 
 ## Using it
 
-- `https://isle.pizza/kiosk/` (dev: `https://dev.isle.pizza/kiosk/index.html`) shows all scenarios. There is nothing to
-  configure: the only setting is the Original/Modern graphics switch at the bottom of the start screen, which matches
-  the Classic and Modern presets on the main site's Configure page and is remembered by the browser.
-- Tap or click anywhere on a card. The chooser shows six per page in three columns in landscape and two in
-  portrait. On smaller screens it keeps the pictures, titles and durations and drops the blurbs.
+- `https://isle.pizza/kiosk/` (dev: `https://dev.isle.pizza/kiosk/index.html`) shows all scenarios. The only
+  setting is the Original/Modern graphics switch. It sits below the cards or beside the heading on short
+  landscape screens. The presets match Classic and Modern on the main site.
+- Tap or click anywhere on a card. Each page has up to six cards in two columns in portrait or narrow windows
+  and three in wider landscape windows. Small screens show pictures, titles and times. On short phones the
+  picture can sit beside the title. If you see “Scroll for more”, scroll down for the remaining choices.
+- On the intro, Start appears where the loading message was. Very short windows leave out the picture to keep
+  the story, controls and buttons in view.
 - Use the arrow keys to move between cards. Left and right wrap across pages. In Graphics, arrows change the
   preset. Enter or Space activates the focused button. With no button focused, either key opens the highlighted
   card, starts a ready game or plays again. On a gamepad use the d-pad, A or Start to choose, and B to go back.
 - On touchscreens the intro shows gestures. Slide up on the game and hold to move. A seven-second reminder
   appears on the first matching phase. The goal and clock use the space above the picture when available.
   A triangle marks the last 15 seconds. The clock and reminder clear for ending scenes.
-- Play again opens the same intro. All games returns to the chooser. The result includes a QR code for
-  isle.pizza. A load failure caught by the page shows an eight-second return countdown.
+- Play again opens the same intro. All games returns to the chooser. The result shows isle.pizza with a QR
+  code where it fits. A load failure caught by the page shows an eight-second return countdown.
 - The game reads its settings from `kiosk.ini` in the browser's private storage for isle.pizza, so the main site's own
   settings are never used or changed. If the browser refuses private storage (some private or locked-down profiles),
   the Graphics switch is hidden and the game runs with its original settings.
@@ -90,16 +93,17 @@ A seventh entry adds paging buttons automatically. To preview one intro directly
 
 | Field | Editing guide |
 | --- | --- |
-| `title`, `blurb`, `duration` | Use a short title and a sentence that fits in two lines on the card. Duration is a visitor estimate. The game supplies the actual limit. |
-| `image`, `crop`, `brick` | Import a local 4:3 WebP like the existing 640 × 480 images. Cards crop to equal windows. Optional `crop` sets the CSS object position on the card, e.g. `'50% 68%'` shows more of the bottom. Use a brick with contrasting `color` and `ink`. |
+| `title`, `blurb`, `duration` | Keep the title short and the blurb to two lines on a large card. Use a time like `'About 2 minutes'` or `'3 minutes'`. Small cards shorten these to “2 min” and “3 min”. The game supplies the actual limit. |
+| `image`, `crop`, `brick` | Import a local 4:3 WebP like the existing 640 × 480 images. Cards crop to equal windows. Optional `crop` sets the CSS object position on the card and compact portrait intro. For example, `'50% 68%'` shows more of the bottom. Check the subject in a narrow crop too. Use a brick with contrasting `color` and `ink`. |
 | `intro`, `controls` | Keep the story to two short paragraphs. Reuse `drive` or `walk`, or supply actions with `keys` and optional `touch` arrays. The current guide fits up to four short actions. |
 | `phases`, `touchHintPhases`, `finale` | Match the phase IDs in the canvas events. Keep each goal to one line. List phases where sliding makes sense. Ending scenes are marked by the game (`"finale": true` on the phase event), so `finale` is only needed for extra phases the page should treat as an ending. |
 | `scenes` | Optional phases where the game is between worlds, each with a picture, e.g. `{ toRace: raceImage }`. The page covers the game with that picture and the phase's goal text until the next phase, so visitors don't see the hand-over. |
 | `result`, `timeUp` | The optional result function receives the game's result object. Return a headline, message and optional badge with a colour and label. Use `timeUp` for a custom timeout headline and message. |
 | `options` | Optional limits for this scenario, in whole seconds: `{ timeLimit: 150, idleTimeout: 45, laps: 1, buildTime: 60 }`. Leave a key out to keep the game's default for that scenario (time limit, 60 s idle, its laps, 90 s of building before the game helps). Update `duration` to match. |
 
-Check both orientations, keyboard and touch, and a short window after edits. Check the longest goal,
-the badge and QR code, idle and timeout returns, and both buttons on the result. The page uses system
+After edits, preview at 375 × 667, 667 × 375 and 555 × 760 with Graphics visible and both presets selected
+in turn. Try keyboard and touch on a tablet and a large screen. Check the longest title and goal, the badge
+and QR code, idle and timeout returns, and both buttons on the result. The page uses system
 fonts and local assets. Reduced motion disables the spinner animation, screen fade and moving return bar.
 
 ## Adding a scenario

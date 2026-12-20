@@ -8,8 +8,10 @@
     {#if !starting}
         <button class="back secondary" onclick={back}><Icon name="back" /> All games</button>
     {/if}
-    <div class="picture">
-        <img src={scenario.image} alt="" />
+    <div class="preview">
+        <div class="picture">
+            <img src={scenario.image} alt="" style:--crop={scenario.crop} />
+        </div>
         <span class="duration"><Icon name="clock" />{scenario.duration}</span>
     </div>
     <div class="story">
@@ -19,7 +21,7 @@
         {/each}
         <div class="guide">
             {#if touch}
-                <p>Slide a finger on the game and hold to move.</p>
+                <p>Slide a finger and hold to move.</p>
             {/if}
             <ul class="controls">
                 {#each scenario.controls as control (control.action)}
@@ -56,16 +58,16 @@
 <style>
     .briefing {
         display: grid;
-        grid-template-columns: min(41vw, 73dvh) min(45vw, 81dvh);
+        grid-template-columns: min(41dvw, 73dvh) min(45dvw, 81dvh);
         align-items: center;
         justify-content: center;
-        gap: 4vw;
-        font-size: max(14px, min(1.72vw, 2.58dvh));
+        gap: 4dvw;
+        font-size: max(14px, min(1.72dvw, 2.58dvh));
     }
 
     .briefing .back {
         position: absolute;
-        left: 4vw;
+        left: 4dvw;
         top: 3.5dvh;
         font-size: .95em;
         min-height: max(46px, 2.75em);
@@ -73,8 +75,12 @@
         padding-inline: 1.15em;
     }
 
+    .preview,
     .picture {
         position: relative;
+    }
+
+    .picture {
         background: var(--brick);
         padding: .55em .55em .85em;
         border-radius: 1em;
@@ -167,6 +173,7 @@
         font: bold 1em/1.25 Arial, sans-serif;
         padding: .28em .48em .4em;
         min-width: 1em;
+        white-space: nowrap;
         border-radius: .42em;
         background: white;
         box-shadow: inset 0 -.16em #b6c8dc;
@@ -209,16 +216,16 @@
         }
     }
 
-    @media (max-aspect-ratio: 1/1) {
+    @media (orientation: portrait), (max-width: 480px) {
         .briefing {
-            grid-template-columns: 85vw;
+            grid-template-columns: 85dvw;
             align-content: center;
             gap: 3.2dvh;
-            font-size: max(15px, min(2.7vw, 1.85dvh));
+            font-size: max(15px, min(2.7dvw, 1.85dvh));
         }
 
-        .picture {
-            width: min(65vw, 43dvh);
+        .preview {
+            width: min(65dvw, 43dvh);
             justify-self: center;
             box-sizing: border-box;
         }
@@ -238,10 +245,10 @@
         }
     }
 
-    @media (max-height: 600px) and (aspect-ratio > 1/1) {
+    @media (max-height: 600px) and (orientation: landscape) and (width > 480px) {
         .briefing {
-            grid-template-columns: min(37vw, 68dvh) min(52vw, 108dvh);
-            gap: 3vw;
+            grid-template-columns: min(36dvw, 62dvh) min(54dvw, 108dvh);
+            gap: 3dvw;
         }
 
         .briefing .back {
@@ -266,5 +273,117 @@
         .guide p {
             margin-bottom: .5em;
         }
+    }
+
+    @media (orientation: portrait) and (max-height: 860px), (orientation: portrait) and (max-width: 640px),
+        (max-width: 480px) {
+        .briefing {
+            grid-template-columns: min(90%, 34em);
+            grid-template-rows: 46px minmax(0, 31dvh) auto;
+            padding-block: 2.6dvh 3.6dvh;
+            gap: 2.6dvh;
+            font-size: clamp(15px, min(4dvw, 2.3dvh), 18px);
+        }
+
+        .preview { display: contents; }
+
+        .briefing .back,
+        .duration {
+            position: static;
+            grid-area: 1 / 1;
+        }
+
+        .briefing .back { justify-self: start; }
+
+        .duration {
+            justify-self: end;
+            font-size: .9em;
+        }
+
+        .picture {
+            box-sizing: border-box;
+            justify-self: center;
+            width: min(100%, 49dvh);
+            height: 100%;
+            min-height: 0;
+            grid-row: 2;
+            padding: .4em .4em .7em;
+        }
+
+        .picture img {
+            height: 100%;
+            object-position: var(--crop, center);
+        }
+
+        .story { grid-row: 3; }
+        h1 { font-size: 1.78em; }
+        p { line-height: 1.32; }
+
+        .guide {
+            margin: 1em 0;
+            padding: .85em .55em;
+        }
+
+        .guide p { margin-bottom: .65em; }
+        .start { width: min(100%, 16em); }
+    }
+
+    @media (max-width: 420px), (max-height: 420px) {
+        .controls { gap: .25em; }
+        .guide { font-size: 13px; }
+        kbd { padding-inline: .35em; }
+    }
+
+    @media (max-height: 360px) and (width > 480px), (480px < width <= 600px) and (orientation: landscape) {
+        .briefing {
+            grid-template-columns: min(32dvw, 59dvh) min(59dvw, 124dvh);
+        }
+
+        h1 { font-size: 1.6em; }
+        .guide { margin: .55em 0; }
+        .duration { top: 1em; right: 1em; }
+    }
+
+    @media (max-height: 560px) and (orientation: portrait), (max-height: 560px) and (max-width: 480px),
+        (max-height: 600px) and (max-width: 360px) {
+        .briefing {
+            grid-template-rows: 46px auto;
+            gap: 4dvh;
+        }
+
+        .picture { display: none; }
+        .story { grid-row: 2; }
+    }
+
+    @media (max-height: 460px) and (max-width: 480px) {
+        .briefing {
+            font-size: 14px;
+            grid-template-columns: auto minmax(0, 1fr);
+            grid-template-rows: auto;
+            gap: 0 .7em;
+            padding: 0 5%;
+        }
+
+        .duration { display: none; }
+        .story { display: contents; }
+
+        h1,
+        .story > p,
+        .guide,
+        .starting .launch {
+            grid-column: 1 / -1;
+        }
+
+        .briefing .back {
+            grid-area: auto;
+            order: 1;
+        }
+
+        .launch { order: 2; }
+        .start { min-width: 0; }
+        .loading { font-size: 1em; }
+        h1 { font-size: 1.55em; }
+        p { line-height: 1.22; }
+        .guide { margin: .55em 0; padding-block: .5em; }
     }
 </style>

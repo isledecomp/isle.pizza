@@ -53,8 +53,8 @@
         grid-template-columns: minmax(0, 1fr);
         text-align: center;
         row-gap: 5dvh;
-        padding: 0 5vw;
-        font-size: max(16px, min(1.8vw, 2.75dvh));
+        padding: 0 5dvw;
+        font-size: max(16px, min(1.8dvw, 2.75dvh));
     }
 
     .result,
@@ -150,7 +150,7 @@
         color: var(--text-muted);
         font-size: .94em;
         font-variant-numeric: tabular-nums;
-        width: min(24em, 80vw);
+        width: min(24em, 80dvw);
     }
 
     .countdown {
@@ -183,17 +183,52 @@
     }
 
     @media (max-aspect-ratio: 1/1) {
-        .ending { font-size: max(17px, min(3.3vw, 2.5dvh)); }
+        .ending { font-size: max(17px, min(3.3dvw, 2.5dvh)); }
         h1 { font-size: 2.7em; }
     }
 
-    @media (max-height: 570px) and (aspect-ratio > 1/1) {
+    @media (max-width: 620px), (max-height: 480px) {
+        .ending {
+            font-size: clamp(15px, 4.4dvmin, 18px);
+            row-gap: 4dvh;
+        }
+
+        .result { width: 100%; }
+        h1 { font-size: 2.25em; }
+        p { font-size: 1.06em; }
+
+        .actions {
+            max-width: 21em;
+            margin: 1.25em auto 0;
+            gap: .7em;
+        }
+
+        .actions button {
+            flex: 1;
+            min-width: 0;
+            padding-inline: .5em;
+            font-size: 1.05em;
+        }
+    }
+
+    @media (max-width: 459px), (max-width: 539px) and (max-height: 600px) {
+        .qr { display: none; }
+
+        .take-home {
+            padding: .8em 1.35em;
+            text-align: center;
+        }
+
+        strong { font-size: 1.7em; }
+    }
+
+    @media (max-height: 570px) and (min-width: 540px) {
         .ending {
             grid-template-columns: minmax(0, 33em) 11em;
             justify-content: center;
             align-items: center;
-            gap: 5dvh 4vw;
-            padding: 0 3vw;
+            gap: 5dvh 4dvw;
+            padding: 0 3dvw;
         }
 
         .error,
@@ -201,7 +236,7 @@
             grid-column: 1 / -1;
         }
 
-        h1 { font-size: 2.6em; }
+        h1 { font-size: min(2.6em, 6dvw); }
         .actions { margin-top: 1em; }
         .actions button { font-size: 1em; }
 
@@ -213,5 +248,18 @@
 
         .take-home p { font-size: 1em; }
         strong { margin-top: .2em; font-size: 1.65em; }
+    }
+
+    @media (max-height: 460px) {
+        .ending { font-size: clamp(14px, 4.15dvh, 17px); }
+        .logo { width: 8em; }
+        h1 { font-size: 2.12em; }
+        .actions { margin-top: .9em; }
+    }
+
+    @media (max-height: 460px) and (max-width: 539px) {
+        .ending { row-gap: 3dvh; }
+        .take-home { padding: .55em 1em; }
+        strong { display: inline; font-size: 1.12em; }
     }
 </style>

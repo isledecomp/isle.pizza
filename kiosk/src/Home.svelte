@@ -40,7 +40,7 @@
             selected = (selected + step + scenarios.length) % scenarios.length;
         }
         await tick();
-        cards.children[selected % pageSize].focus({ preventScroll: true });
+        cards.children[selected % pageSize].focus();
     }
 
     export function confirm() {
@@ -73,6 +73,7 @@
     <header>
         <img src={logo} alt="LEGO Island" />
         <h1>Pick an adventure</h1>
+        <p class="scroll">Scroll for more ↓</p>
         {#if touch}
             <p><Icon name="tap" /> Tap a picture</p>
         {:else}
@@ -93,7 +94,11 @@
                 <span class="card-art"><img src={item.image} alt="" style:object-position={item.crop} /></span>
                 <span class="card-title">{item.title}</span>
                 <span class="card-blurb">{item.blurb}</span>
-                <span class="card-time"><Icon name="clock" />{item.duration}</span>
+                <span class="card-time">
+                    <Icon name="clock" />
+                    <span class="estimate">{item.duration}</span>
+                    <span class="minutes">{item.duration.replace(/^(?:About )?(\d+) minutes?$/, '$1 min')}</span>
+                </span>
                 <span class="chevron"><Icon name="next" /></span>
             </button>
         {/each}
@@ -138,10 +143,10 @@
         display: grid;
         grid-template-rows: 12dvh minmax(0, 1fr) auto;
         justify-content: center;
-        grid-template-columns: min(93vw, 155dvh);
+        grid-template-columns: min(93%, 155dvh);
         gap: max(2.8dvh, 14px);
         padding-block: 2dvh 2.6dvh;
-        font-size: max(14px, min(1.37vw, 2.1dvh));
+        font-size: max(14px, min(1.37dvw, 2.1dvh));
     }
 
     header {
@@ -151,7 +156,7 @@
     }
 
     header img {
-        width: min(22vw, 34dvh);
+        width: min(22dvw, 34dvh);
         filter: drop-shadow(0 .25em .2em #00102b66);
     }
 
@@ -268,6 +273,11 @@
         font-size: 1.14em;
     }
 
+    .scroll,
+    .minutes {
+        display: none;
+    }
+
     .chevron {
         position: absolute;
         right: .8em;
@@ -353,8 +363,8 @@
         .home {
             --columns: 2;
             --rows: 3;
-            grid-template-rows: 11dvh minmax(0, 1fr) auto;
-            font-size: max(14px, min(2vw, 1.6dvh));
+            grid-template-rows: minmax(11dvh, max-content) minmax(0, 1fr) auto;
+            font-size: max(14px, min(2dvw, 1.6dvh));
         }
 
         header {
@@ -365,7 +375,7 @@
 
         header img {
             grid-row: span 2;
-            width: min(33vw, 30dvh);
+            width: min(33dvw, 30dvh);
         }
 
         h1 {
@@ -391,7 +401,7 @@
         .paged .modes-hint { display: none; }
     }
 
-    @media (max-height: 590px), (max-width: 1000px) and (aspect-ratio > 1/1),
+    @media (max-width: 640px), (max-height: 590px), (max-width: 1000px) and (aspect-ratio > 1/1),
         (max-height: 920px) and (max-aspect-ratio: 1/1) {
         .card {
             grid-template-rows: minmax(0, 1fr) 3.15em;
@@ -414,7 +424,7 @@
         }
     }
 
-    @media (max-width: 900px) and (aspect-ratio > 1/1), (max-height: 460px) {
+    @media (640px < width <= 900px) and (height > 480px) and (aspect-ratio > 1/1) {
         .card-title { font-size: 1.15em; }
         .card-time { font-size: 12px; padding: .25em .5em; }
         .card-time :global(svg) { display: none; }
@@ -423,20 +433,160 @@
     @media (max-height: 530px) {
         .home {
             --gap: 12px;
-            grid-template-columns: min(94vw, 189dvh);
+            grid-template-columns: min(94%, 189dvh);
         }
 
-        header p {
-            font-size: .94em;
+        header p { font-size: .94em; }
+        h1 { font-size: 2em; }
+        .card-time { top: .9em; right: .9em; }
+    }
+
+    @media (max-width: 640px), (max-height: 480px) {
+        .home {
+            --gap: clamp(12px, 3.5dvmin, 18px);
+            --edge: 5px;
+            grid-template-columns: 93%;
+            grid-template-rows: auto minmax(calc(var(--rows) * 116px), 1fr) auto;
+            gap: max(19px, 3dvh);
+            padding-block: 2.5dvh;
+            overflow-y: auto;
+            scroll-padding: 16px;
+            font-size: clamp(14px, 3.2dvmin, 16px);
+        }
+
+        header {
+            grid-template-columns: auto 1fr;
+            grid-template-rows: auto;
+            column-gap: 3dvw;
+        }
+
+        header img {
+            grid-row: auto;
+            width: min(31dvw, 32dvh);
         }
 
         h1 {
-            font-size: 2em;
+            align-self: center;
+            justify-self: center;
+            font-size: min(6dvw, 6.5dvh);
+        }
+
+        header p,
+        .modes-hint,
+        .estimate {
+            display: none;
+        }
+
+        .minutes { display: inline; }
+
+        .card {
+            grid-template-rows: minmax(0, 1fr) 3.5em;
+        }
+
+        .card-title {
+            font-size: clamp(15px, 4.4dvmin, 18px);
+            padding-right: 29px;
+            line-height: 1.12;
+            text-wrap: balance;
+        }
+
+        .chevron { bottom: .98em; }
+
+        .card-time {
+            top: .85em;
+            right: .85em;
+            font-size: max(12px, .83em);
+            padding: .3em .55em;
+            gap: .25em;
+        }
+
+        .modes {
+            gap: .75em;
+        }
+
+        .toggle button { width: min(7.5em, 30dvw); }
+        .pager { margin: 0; }
+        .paged .modes-label { display: none; }
+    }
+
+    @media (max-width: 530px) {
+        .home {
+            --columns: 2;
+            --rows: 3;
+        }
+
+        .modes { flex-wrap: wrap; }
+    }
+
+    @media (max-width: 530px) and (max-height: 530px) {
+        .home { grid-template-rows: auto 480px auto; }
+        header img { grid-row: span 2; }
+        .scroll { display: block; justify-self: center; margin: 0; }
+    }
+
+    @media (width > 530px) and (max-width: 640px) and (aspect-ratio > 1/1) {
+        .card-title { font-size: 15px; }
+        .home { font-size: 14px; }
+    }
+
+    @media (width > 530px) and (max-width: 640px) and (max-height: 480px) {
+        .modes-label { display: none; }
+    }
+
+    @media (max-width: 360px) {
+        .chevron { display: none; }
+        .card-title { padding-right: .4em; }
+    }
+
+    @media (width > 530px) and (max-height: 480px) {
+        .home {
+            grid-template-columns: minmax(0, 1fr) auto;
+            grid-template-rows: auto minmax(220px, 1fr);
+            padding-inline: max(3dvw, 50% - 106dvh);
+            padding-bottom: 4dvh;
+        }
+
+        header { column-gap: 2dvw; }
+        header img { width: min(19dvw, 35dvh); }
+        h1 { font-size: min(3.6dvw, 6.6dvh); }
+
+        .cards { grid-column: 1 / -1; }
+
+        .modes {
+            grid-area: 1 / 2;
+            gap: .6em;
+        }
+
+        .toggle button { width: 6.6em; }
+        .paged h1 { display: none; }
+    }
+
+    @media (width > 530px) and (max-height: 440px),
+        (min-width: 430px) and (530px < height <= 600px) and (orientation: portrait) {
+        .card {
+            grid-template-columns: min(44%, 100% - 93px) 1fr;
+            grid-template-rows: 1fr auto auto 1fr;
+            column-gap: .55em;
+            padding-bottom: calc(var(--lip) + var(--edge));
+        }
+
+        .card-art { grid-row: 1 / -1; }
+        .chevron { display: none; }
+
+        .card-title {
+            padding: 0 .15em 0 0;
+            font-size: clamp(15px, 4.1dvmin, 16.5px);
+            grid-row: 2;
         }
 
         .card-time {
-            top: .9em;
-            right: .9em;
+            position: static;
+            justify-self: start;
+            grid-row: 3;
+            margin-top: .6em;
+            padding: 0;
+            color: inherit;
+            background: none;
         }
     }
 </style>
