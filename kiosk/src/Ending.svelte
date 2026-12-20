@@ -32,8 +32,8 @@
     {:else}
         <div class="error" role="alert">
             <img class="logo" src={logo} alt="LEGO Island" />
-            <h1>We couldn’t load the game.</h1>
-            <p>Let’s try another adventure.</p>
+            <h1>Sorry, the game hit a snag.</h1>
+            <p>Let’s head back and try again.</p>
         </div>
     {/if}
 

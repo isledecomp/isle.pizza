@@ -2,13 +2,15 @@
     import { tick } from 'svelte';
     import logo from './images/logo.webp';
     import { scenarios } from './scenarios.js';
-    import { modes, getMode, setMode } from './modes.js';
+    import { modes, getMode, setMode, writeConfig } from './modes.js';
     import Icon from './Icon.svelte';
 
     let { navigate, touch } = $props();
     const pageSize = 6;
     const pages = Math.ceil(scenarios.length / pageSize);
     let mode = $state(getMode());
+    let storage = $state(true);
+    writeConfig(getMode()).then((written) => (storage = written));
     let selected = $state(0);
     let page = $derived(Math.floor(selected / pageSize));
     let choices = $derived(scenarios.slice(page * pageSize, (page + 1) * pageSize));
@@ -102,22 +104,24 @@
                 <button aria-label="Next games" onclick={() => changePage(1)}><Icon name="next" /></button>
             </div>
         {/if}
-        <span class="modes-label">Graphics</span>
-        <span class="toggle" role="radiogroup" aria-label="Graphics">
-            {#each modes as item (item.id)}
-                <button
-                    role="radio"
-                    aria-checked={item.id === mode.id}
-                    tabindex={item.id === mode.id ? 0 : -1}
-                    class:active={item.id === mode.id}
-                    onclick={() => chooseMode(item.id)}
-                >
-                    {#if item.id === mode.id}<Icon name="check" />{/if}
-                    {item.label}
-                </button>
-            {/each}
-        </span>
-        <span class="modes-hint">{mode.description}</span>
+        {#if storage}
+            <span class="modes-label">Graphics</span>
+            <span class="toggle" role="radiogroup" aria-label="Graphics">
+                {#each modes as item (item.id)}
+                    <button
+                        role="radio"
+                        aria-checked={item.id === mode.id}
+                        tabindex={item.id === mode.id ? 0 : -1}
+                        class:active={item.id === mode.id}
+                        onclick={() => chooseMode(item.id)}
+                    >
+                        {#if item.id === mode.id}<Icon name="check" />{/if}
+                        {item.label}
+                    </button>
+                {/each}
+            </span>
+            <span class="modes-hint">{mode.description}</span>
+        {/if}
     </footer>
 </main>
 
