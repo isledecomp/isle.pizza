@@ -3,7 +3,7 @@
     import Icon from './Icon.svelte';
     import Intro from './Intro.svelte';
     import Home from './Home.svelte';
-    import qrImage from './images/isle-pizza-qr.svg';
+    import Ending from './Ending.svelte';
     import { findScenario, outro } from './scenarios.js';
     import { bootGame, startGame } from './game.js';
 
@@ -268,7 +268,7 @@
     oncontextmenu={(event) => event.preventDefault()}
 ></canvas>
 
-<div class="layer" style:--brick={scenario?.brick.color} style:--ink={scenario?.brick.ink}>
+<div class="layer" style:--brick={scenario?.brick.color}>
     <div class="announcement" role="status">
         {#if screen === 'playing' && !finale}
             {phaseText}
@@ -307,40 +307,15 @@
             {/if}
         </div>
     {:else if screen === 'outro'}
-        <main class="screen centered">
-            <img class="backdrop" src={scenario.image} alt="" />
-            <div class="message-card">
-                {#if ending.badge}
-                    <div class="badge" style="--badge: {ending.badge.color}">
-                        <span class="badge-brick"></span>
-                        <span class="badge-label">{ending.badge.label}</span>
-                    </div>
-                {/if}
-                <h1>{ending.headline}</h1>
-                <p>{ending.message}</p>
-                <div class="actions">
-                    <button class="start" onclick={() => navigate(scenario.id)}>Play again</button>
-                    <button class="secondary" onclick={() => navigate(null)}>All games</button>
-                </div>
-                <div class="countdown">
-                    <span class="countdown-bar" style="transform: scaleX({outroLeft / (OUTRO_SECONDS * 1000)})"></span>
-                </div>
-                <div class="take-home">
-                    <img class="qr" src={qrImage} alt="" />
-                    <p>
-                        Want more? The whole game is free to play at <strong>isle.pizza</strong>, on your phone, tablet
-                        or computer.
-                    </p>
-                </div>
-            </div>
-        </main>
+        <Ending
+            {ending}
+            remaining={outroLeft}
+            seconds={OUTRO_SECONDS}
+            replay={() => navigate(scenario.id)}
+            {back}
+        />
     {:else if screen === 'error'}
-        <main class="screen centered">
-            <div class="message-card">
-                <h1>Oops!</h1>
-                <p>Something went wrong on the island. Back to the start in a moment…</p>
-            </div>
-        </main>
+        <Ending remaining={Math.max(0, ERROR_SECONDS * 1000 - (now - errorAt))} seconds={ERROR_SECONDS} />
     {/if}
 </div>
 
@@ -364,164 +339,6 @@
         inset: 0;
         z-index: 10;
         pointer-events: none;
-    }
-
-    h1 {
-        font-family: var(--display-font);
-    }
-
-    .badge-brick::before {
-        content: '';
-        position: absolute;
-        left: 10px;
-        right: 10px;
-        top: -13px;
-        height: 14px;
-        background: linear-gradient(to bottom, rgba(255, 255, 255, 0.35), rgba(255, 255, 255, 0) 70%), var(--brick);
-        mask: var(--studs) 0 0 / 40px 14px space no-repeat;
-    }
-
-    .backdrop {
-        position: fixed;
-        inset: -60px;
-        width: calc(100% + 120px);
-        height: calc(100% + 120px);
-        object-fit: cover;
-        filter: blur(30px) brightness(0.32) saturate(1.3);
-    }
-
-    h1 {
-        margin: 0;
-        color: #ffffff;
-        font-size: clamp(2.2rem, 4.2vw, 4.6rem);
-        line-height: 1.05;
-    }
-
-    .centered {
-        display: grid;
-        padding: 6vh 8vw;
-    }
-
-    .message-card {
-        position: relative;
-        display: flex;
-        flex-direction: column;
-        align-items: center;
-        gap: 2.5vh;
-        max-width: 1000px;
-        margin: auto;
-        text-align: center;
-    }
-
-    .message-card h1 {
-        font-size: clamp(2.8rem, 6.5vw, 6.5rem);
-    }
-
-    .message-card h2 {
-        margin: 0;
-        font-size: clamp(2rem, 4vw, 4rem);
-    }
-
-    .message-card p {
-        margin: 0;
-        font-size: clamp(1.2rem, 2.1vw, 2.2rem);
-        line-height: 1.45;
-    }
-
-    .take-home {
-        display: flex;
-        align-items: center;
-        gap: 1.1em;
-        max-width: 34em;
-        margin-top: 1vh;
-        padding: 0.8em 1.1em;
-        border: 1px solid rgba(255, 255, 255, 0.16);
-        border-radius: 14px;
-        background: rgba(0, 0, 0, 0.35);
-        text-align: left;
-    }
-
-    .message-card .take-home p {
-        font-size: clamp(0.95rem, 1.35vw, 1.35rem);
-        line-height: 1.4;
-        color: var(--text-muted);
-    }
-
-    .take-home strong {
-        color: #ffd23f;
-    }
-
-    .qr {
-        flex: none;
-        width: clamp(64px, 11vh, 120px);
-        height: auto;
-        padding: 6px;
-        border-radius: 8px;
-        background: #ffffff;
-    }
-
-    .badge {
-        display: flex;
-        flex-direction: column;
-        align-items: center;
-        gap: 1.6vh;
-        --brick: var(--badge);
-    }
-
-    .badge-brick {
-        position: relative;
-        width: 130px;
-        height: 78px;
-        margin-top: 14px;
-        border-radius: 12px;
-        background: var(--badge);
-        box-shadow:
-            inset 0 -9px 0 rgba(0, 0, 0, 0.22),
-            inset 0 3px 0 rgba(255, 255, 255, 0.3),
-            0 12px 30px rgba(0, 0, 0, 0.6);
-        animation: drop 0.6s cubic-bezier(0.3, 1.6, 0.5, 1) both;
-    }
-
-    .badge-brick::before {
-        left: 15px;
-        right: 15px;
-        top: -15px;
-        height: 16px;
-        mask-size: 50px 16px;
-    }
-
-    .badge-label {
-        font-family: var(--display-font);
-        font-size: clamp(1.1rem, 1.6vw, 1.7rem);
-        color: var(--badge);
-    }
-
-    @keyframes drop {
-        from {
-            opacity: 0;
-            transform: translateY(-60px) rotate(-8deg);
-        }
-    }
-
-    .actions {
-        display: flex;
-        gap: 1.5vw;
-        margin-top: 1vh;
-    }
-
-    .countdown {
-        width: min(420px, 60vw);
-        height: 6px;
-        border-radius: 3px;
-        background: rgba(255, 255, 255, 0.15);
-        overflow: hidden;
-    }
-
-    .countdown-bar {
-        display: block;
-        height: 100%;
-        background: var(--brick);
-        transform-origin: left;
     }
 
     .announcement {

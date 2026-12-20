@@ -54,12 +54,12 @@ button:active {
     inset: 0;
     box-sizing: border-box;
     pointer-events: auto;
+    color: var(--text);
     background: radial-gradient(ellipse at center, #103563ce, transparent 83%), var(--plate);
 }
 
 .screen.home {
     background: var(--plate);
-    color: var(--text);
 }
 
 .start,
