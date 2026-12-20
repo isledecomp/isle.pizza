@@ -1,5 +1,5 @@
 import { createHash } from 'crypto';
-import { existsSync, readFileSync, writeFileSync, unlinkSync } from 'fs';
+import { existsSync, readdirSync, readFileSync, writeFileSync, unlinkSync } from 'fs';
 import { kioskGameScript, replaceOnce } from './game-script.js';
 
 const dist = new URL('../dist-kiosk/kiosk/', import.meta.url);
@@ -39,3 +39,17 @@ const html = replaceOnce(
 writeFileSync(file('index.html'), html);
 
 console.log(`Hashed kiosk game files: ${jsName}, ${wasmName}`);
+
+const names = readdirSync(dist)
+    .filter((name) => name !== 'sw.js')
+    .sort();
+const version = hash(names.map((name) => `${name}:${hash(readFileSync(file(name)))}`).join('\n'));
+const worker = replaceOnce(
+    replaceOnce(readFileSync(new URL('./sw.js', import.meta.url), 'utf8'), '__KIOSK_VERSION__', version, 'sw.js'),
+    '__KIOSK_FILES__',
+    JSON.stringify(names),
+    'sw.js'
+);
+writeFileSync(file('sw.js'), worker);
+
+console.log(`Offline worker ${version} saves ${names.length} files`);

@@ -65,7 +65,13 @@ loading screen is gone it holds still for a moment, then the scenario's scenes, 
   `chrome --kiosk --autoplay-policy=no-user-gesture-required "https://isle.pizza/kiosk/"`.
   The autoplay flag keeps audio from waiting for a user gesture.
 - The build scenario needs a mouse or touchscreen for dragging pieces. Driving works with arrow keys, a gamepad or touch.
-- The page streams the game from isle.pizza. Without a reliable connection, use the native build instead (below).
+- To run without an internet connection, open `https://isle.pizza/kiosk/?offline` once on the kiosk machine. That
+  browser then saves the whole game, about 1.6 GB for both graphics settings, the current setting first, and keeps
+  it for good. A note in the bottom-right corner of the start screen shows the progress and says "Ready to play
+  offline" when it is done. Saving only runs while the start screen is showing, picks up where it stopped after a
+  reload, and needs a normal browser profile (incognito and guest windows have too little storage). After that the
+  kiosk runs without a connection, and updates arrive the next time it is online. `?offline=0` turns it off again
+  and removes the saved copy. Without `?offline` the page streams the game and saves nothing.
 - Have the machine reopen the kiosk URL if the browser exits or shows its own error page (for example a launcher or
   scheduled task that restarts the browser). The page recovers from game problems by itself, but not from the browser
   failing to load the page at all.
@@ -157,8 +163,15 @@ runs as a worker and needs the embedder policy there too.
 2. `npm run kiosk:dev` serves the page at `http://localhost:5174/kiosk/` with the game data from `LEGO/`.
 3. `npm run kiosk:build` writes `dist-kiosk/kiosk/` with hashed game files, and points the game's language lookup at
    `kiosk.ini`.
+   It also writes `sw.js`, the offline worker, with the list of page files to keep.
 4. `npm run kiosk:deploy -- dev` (or `production`) builds and uploads `dist-kiosk/kiosk/` to R2 under `kiosk/`, with
-   `index.html` last so a page is never published before its files. Purge the Cloudflare cache afterwards.
+   `sw.js` and then `index.html` last so neither is published before its files. Purge the Cloudflare cache afterwards.
+
+Offline play: `sw.js` (scope `/kiosk/`) keeps the page files of its build and answers game data requests from the
+`kiosk-offline` cache, in 8 MB parts keyed by language for `/LEGO/Scripts/`. `src/offline.js` fills that cache from the
+start screen with the files each graphics setting in `modes.js` needs, once `?offline` has turned it on (kept in
+localStorage as `kiosk-offline`). Textures the server does not have are saved as not found. Anything missing still
+comes from the network.
 
 After adding or changing a scenario, check that its ID appears in `isle --list-scenarios`, that every phase ID the
 game sends has a label in `phases`, and play it once to a result, once into the idle ending and once into a timeout.

@@ -8,6 +8,7 @@
     import { findScenario, outro } from './scenarios.js';
     import { bootGame, startGame, stopGame } from './game.js';
     import { logVisit } from './log.js';
+    import { startOffline } from './offline.js';
 
     const OUTRO_SECONDS = 15;
     const TOUCH_HINT_MS = 7000;
@@ -19,6 +20,7 @@
     const INTRO_IDLE = 60000;
     const PLAY_GRACE = 20000;
     const FINALE_TIMEOUT = 120000;
+    const OFFLINE_DONE_MS = 8000;
 
     const NEXT_KEY = 'kiosk-next';
     const pageAt = Date.now();
@@ -27,7 +29,9 @@
         next = sessionStorage.getItem(NEXT_KEY);
         sessionStorage.removeItem(NEXT_KEY);
     } catch {}
-    const requested = next || new URLSearchParams(window.location.search).get('scenario');
+    const params = new URLSearchParams(window.location.search);
+    const requested = next || params.get('scenario');
+    const offlineSetting = params.get('offline');
     if (window.location.search) {
         history.replaceState(null, '', window.location.pathname);
     }
@@ -57,6 +61,8 @@
     let finale = $state(false);
     let now = $state(Date.now());
     let home = $state();
+    let offline = $state(null);
+    let offlineAt = $state(0);
     const touch = window.matchMedia('(pointer: coarse)').matches;
     const motion = window.matchMedia('(prefers-reduced-motion: no-preference)').matches;
 
@@ -68,6 +74,15 @@
     let warning = $derived(remaining > 0 && remaining <= TIMER_WARNING);
     let idleLeft = $derived(idleDeadline ? Math.max(0, Math.ceil((idleDeadline - now) / 1000)) : 0);
     let outroLeft = $derived(outroAt ? Math.max(0, OUTRO_SECONDS * 1000 - (now - outroAt)) : 0);
+    let offlineNote = $derived(
+        offline?.state === 'saving'
+            ? `Saving the game for offline play · ${offline.percent}%`
+            : offline?.state === 'noSpace'
+              ? 'Not enough storage to save the game for offline play'
+              : offline?.state === 'ready' && offline.fresh && now - offlineAt < OFFLINE_DONE_MS
+                ? 'Ready to play offline'
+                : ''
+    );
 
     function showTouchHint(phaseId) {
         if (touch && !hintAt && scenario.touchHintPhases?.includes(phaseId)) {
@@ -323,6 +338,14 @@
         if (scenario) {
             boot();
         }
+        startOffline({
+            setting: offlineSetting,
+            active: () => screen === 'home' && !leaving,
+            onStatus: (status) => {
+                offline = status;
+                offlineAt = Date.now();
+            }
+        });
 
         let frame = 0;
         const loop = () => {
@@ -392,6 +415,9 @@
     </div>
     {#if screen === 'home'}
         <Home bind:this={home} {navigate} {touch} />
+        {#if offlineNote}
+            <p class="offline-note" role="status">{offlineNote}</p>
+        {/if}
     {:else if screen === 'intro' || screen === 'starting'}
         <Intro {scenario} {touch} {ready} {texturesLoaded} {start} {back} starting={screen === 'starting'} />
     {:else if screen === 'playing'}
@@ -462,6 +488,21 @@
         inset: 0;
         z-index: 10;
         pointer-events: none;
+    }
+
+    .offline-note {
+        position: absolute;
+        right: 1.4em;
+        bottom: .9em;
+        margin: 0;
+        font-size: max(12px, .8rem);
+        color: var(--text-muted);
+    }
+
+    @media (max-width: 1099px), (max-height: 599px) {
+        .offline-note {
+            display: none;
+        }
     }
 
     .announcement {
