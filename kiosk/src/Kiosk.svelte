@@ -1,5 +1,6 @@
 <script>
     import { onMount } from 'svelte';
+    import Intro from './Intro.svelte';
     import Home from './Home.svelte';
     import qrImage from './images/isle-pizza-qr.svg';
     import { findScenario, outro } from './scenarios.js';
@@ -264,55 +265,8 @@
 <div class="layer" style={scenario ? brickStyle(scenario) : ''}>
     {#if screen === 'home'}
         <Home bind:this={home} {navigate} {touch} />
-    {:else if screen === 'intro'}
-        <main class="screen intro">
-            <img class="backdrop" src={scenario.image} alt="" />
-            <button class="back" onclick={() => navigate(null)}>← All games</button>
-            <div class="intro-card">
-                <div class="brick-frame"><img src={scenario.image} alt="" /></div>
-                <div class="intro-text">
-                    <span class="chip">{scenario.duration}</span>
-                    <h1>{scenario.title}</h1>
-                    {#each scenario.intro as paragraph, index (index)}
-                        <p>{paragraph}</p>
-                    {/each}
-                    {#if touch}
-                        <p class="controls-lead">Put a finger anywhere on the game and slide it to move.</p>
-                    {/if}
-                    <ul class="controls">
-                        {#each scenario.controls as control (control.action)}
-                            <li>
-                                <span class="keys">
-                                    {#each touch && control.touch ? control.touch : control.keys as key (key)}
-                                        <kbd>{key}</kbd>
-                                    {/each}
-                                </span>
-                                <span>{control.action}</span>
-                            </li>
-                        {/each}
-                    </ul>
-                    {#if ready}
-                        <button class="start" onclick={start}>Start</button>
-                    {:else}
-                        <div class="loading">
-                            <span class="spinner"></span>
-                            {texturesLoaded >= 0 && texturesLoaded < 100
-                                ? `Loading HD textures… ${texturesLoaded}%`
-                                : 'Loading the island…'}
-                        </div>
-                    {/if}
-                </div>
-            </div>
-        </main>
-    {:else if screen === 'starting'}
-        <main class="screen centered">
-            <img class="backdrop" src={scenario.image} alt="" />
-            <div class="message-card">
-                <span class="spinner big"></span>
-                <h2>Get ready…</h2>
-                <p>{scenario.title}</p>
-            </div>
-        </main>
+    {:else if screen === 'intro' || screen === 'starting'}
+        <Intro {scenario} {touch} {ready} {texturesLoaded} {start} {back} starting={screen === 'starting'} />
     {:else if screen === 'playing'}
         {#if !finale && (phaseText || remaining)}
             <div class="hud" class:warning={remaining > 0 && remaining <= TIMER_WARNING}>
@@ -401,18 +355,6 @@
         font-family: var(--display-font);
     }
 
-    .brick-frame {
-        position: relative;
-        background: var(--brick);
-        color: var(--ink);
-        border-radius: 12px;
-        box-shadow:
-            inset 0 -7px 0 rgba(0, 0, 0, 0.22),
-            inset 0 2px 0 rgba(255, 255, 255, 0.25),
-            0 14px 30px rgba(0, 0, 0, 0.55);
-    }
-
-    .brick-frame::before,
     .badge-brick::before {
         content: '';
         position: absolute;
@@ -424,23 +366,6 @@
         mask: var(--studs) 0 0 / 40px 14px space no-repeat;
     }
 
-    .brick-frame img {
-        display: block;
-        width: 100%;
-        aspect-ratio: 4 / 3;
-        object-fit: cover;
-        border-radius: 7px;
-        box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.25);
-    }
-
-    .chip {
-        align-self: flex-start;
-        padding: 0.3em 0.85em;
-        border-radius: 999px;
-        font-size: clamp(0.8rem, 0.9vw, 1.05rem);
-        font-weight: bold;
-    }
-
     .backdrop {
         position: fixed;
         inset: -60px;
@@ -450,181 +375,11 @@
         filter: blur(30px) brightness(0.32) saturate(1.3);
     }
 
-    .intro {
-        display: grid;
-        padding: 6vh 5vw;
-    }
-
-    .intro-card {
-        position: relative;
-        display: grid;
-        grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
-        align-items: center;
-        gap: 4vw;
-        width: 100%;
-        max-width: 1600px;
-        margin: auto;
-    }
-
-    .brick-frame {
-        padding: 14px;
-    }
-
-    .brick-frame::before {
-        left: 14px;
-        right: 14px;
-        top: -19px;
-        height: 20px;
-        mask-size: 58px 20px;
-    }
-
-    .intro-text {
-        display: flex;
-        flex-direction: column;
-        gap: 2vh;
-    }
-
-    .chip {
-        background: var(--brick);
-        color: var(--ink);
-    }
-
     h1 {
         margin: 0;
         color: #ffffff;
         font-size: clamp(2.2rem, 4.2vw, 4.6rem);
         line-height: 1.05;
-    }
-
-    .intro-text p {
-        margin: 0;
-        font-size: clamp(1.05rem, 1.5vw, 1.7rem);
-        line-height: 1.5;
-        color: var(--text);
-    }
-
-    .controls-lead {
-        margin: 0.5vh 0 0;
-        font-size: clamp(0.95rem, 1.2vw, 1.35rem);
-        color: var(--text-muted);
-    }
-
-    .controls {
-        list-style: none;
-        margin: 0.5vh 0;
-        padding: 0;
-        display: flex;
-        flex-wrap: wrap;
-        gap: 1.2vh 2.2vw;
-    }
-
-    .controls li {
-        display: flex;
-        align-items: center;
-        gap: 0.6em;
-        font-size: clamp(0.95rem, 1.2vw, 1.35rem);
-        color: var(--text-muted);
-    }
-
-    .keys {
-        display: inline-flex;
-        gap: 0.3em;
-    }
-
-    kbd {
-        display: inline-block;
-        min-width: 1.5em;
-        padding: 0.15em 0.5em;
-        border-radius: 8px;
-        background: #ffffff;
-        color: #111111;
-        box-shadow: inset 0 -4px 0 rgba(0, 0, 0, 0.25);
-        font-family: inherit;
-        font-weight: bold;
-        text-align: center;
-    }
-
-    .start,
-    .secondary {
-        min-width: 9em;
-        padding: 0.7em 1.8em;
-        border: 1px solid transparent;
-        border-radius: 10px;
-        font: inherit;
-        font-size: clamp(1.05rem, 1.4vw, 1.5rem);
-        font-weight: 600;
-        letter-spacing: 0.01em;
-        cursor: pointer;
-        transition:
-            background-color 0.15s ease,
-            filter 0.15s ease;
-    }
-
-    .start {
-        align-self: flex-start;
-        margin-top: 1vh;
-        background: var(--brick);
-        color: var(--ink);
-        box-shadow: 0 2px 10px rgba(0, 0, 0, 0.35);
-    }
-
-    .start:hover {
-        filter: brightness(1.08);
-    }
-
-    .secondary {
-        background: transparent;
-        border-color: rgba(255, 255, 255, 0.35);
-        color: #ffffff;
-    }
-
-    .secondary:hover {
-        background: rgba(255, 255, 255, 0.08);
-    }
-
-    .loading {
-        display: flex;
-        align-items: center;
-        gap: 0.8em;
-        margin-top: 1vh;
-        font-size: clamp(1.1rem, 1.6vw, 1.7rem);
-        color: var(--text-muted);
-    }
-
-    .spinner {
-        width: 1.1em;
-        height: 1.1em;
-        border: 0.18em solid rgba(255, 255, 255, 0.2);
-        border-top-color: var(--brick, #ffffff);
-        border-radius: 50%;
-        animation: spin 0.9s linear infinite;
-    }
-
-    .spinner.big {
-        width: 3.2rem;
-        height: 3.2rem;
-        border-width: 0.4rem;
-    }
-
-    @keyframes spin {
-        to {
-            transform: rotate(360deg);
-        }
-    }
-
-    .back {
-        position: absolute;
-        top: 3.5vh;
-        left: 3vw;
-        z-index: 1;
-        padding: 0.55em 1.2em;
-        border: none;
-        border-radius: 999px;
-        background: rgba(255, 255, 255, 0.12);
-        color: var(--text);
-        font: inherit;
-        font-size: clamp(0.95rem, 1.1vw, 1.2rem);
-        cursor: pointer;
     }
 
     .centered {
@@ -739,11 +494,6 @@
         margin-top: 1vh;
     }
 
-    .actions .start {
-        align-self: auto;
-        margin-top: 0;
-    }
-
     .countdown {
         width: min(420px, 60vw);
         height: 6px;
@@ -854,18 +604,4 @@
         font-variant-numeric: tabular-nums;
     }
 
-    @media (max-aspect-ratio: 1 / 1) {
-        .intro {
-            padding-top: 10vh;
-        }
-
-        .intro-card {
-            grid-template-columns: 1fr;
-        }
-
-        .brick-frame {
-            max-width: 70vw;
-            justify-self: center;
-        }
-    }
 </style>
