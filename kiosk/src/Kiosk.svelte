@@ -1,5 +1,6 @@
 <script>
     import { onMount } from 'svelte';
+    import { fade } from 'svelte/transition';
     import Icon from './Icon.svelte';
     import Intro from './Intro.svelte';
     import Home from './Home.svelte';
@@ -30,12 +31,14 @@
     if (window.location.search) {
         history.replaceState(null, '', window.location.pathname);
     }
-    const scenario = findScenario(requested);
-    let leaving = false;
+    const chosen = findScenario(requested);
+    let scenario = $state(chosen);
+    let leaving = $state(false);
+    let bootedAt = 0;
 
     let canvas = $state();
     let gameRect = $state();
-    let screen = $state(scenario ? 'intro' : 'home');
+    let screen = $state(chosen ? 'intro' : 'home');
     let ready = $state(false);
     let texturesLoaded = $state(-1);
     let phase = $state('');
@@ -55,8 +58,10 @@
     let now = $state(Date.now());
     let home = $state();
     const touch = window.matchMedia('(pointer: coarse)').matches;
+    const motion = window.matchMedia('(prefers-reduced-motion: no-preference)').matches;
 
     let phaseText = $derived(scenario?.phases[phase] || '');
+    let scene = $derived(finale ? null : scenario?.scenes?.[phase] || null);
     let remaining = $derived(
         timeLimit > 0 && playingAt ? Math.max(0, timeLimit * 1000 - ((finale ? finaleAt : now) - playingAt)) : 0
     );
@@ -70,8 +75,20 @@
         }
     }
 
+    function boot() {
+        bootedAt = Date.now();
+        bootGame(canvas, scenario, { onEvent: handleEvent, onProgress: handleProgress, onError: fail });
+    }
+
     function navigate(scenarioId) {
         if (leaving) {
+            return;
+        }
+        const choice = screen === 'home' && !bootedAt ? findScenario(scenarioId) : null;
+        if (choice) {
+            scenario = choice;
+            screen = 'intro';
+            boot();
             return;
         }
         leaving = true;
@@ -120,7 +137,7 @@
             reason: 'error',
             phase,
             detail: reason,
-            pageMs: Date.now() - pageAt,
+            pageMs: Date.now() - (bootedAt || pageAt),
             playedMs: playingAt ? Date.now() - playingAt : 0
         });
     }
@@ -174,7 +191,7 @@
                     scenario: scenario.id,
                     reason: event.reason,
                     phase,
-                    pageMs: Date.now() - pageAt,
+                    pageMs: Date.now() - (bootedAt || pageAt),
                     playedMs: event.playedMs,
                     result: event.result
                 });
@@ -293,7 +310,6 @@
     }
 
     onMount(() => {
-        const bootedAt = Date.now();
         const gestures = ['pointerup', 'touchend', 'click', 'keydown'];
         for (const type of gestures) {
             window.addEventListener(type, resumeAudio, true);
@@ -305,7 +321,7 @@
         const onPageShow = (event) => event.persisted && window.location.reload();
         window.addEventListener('pageshow', onPageShow);
         if (scenario) {
-            bootGame(canvas, scenario, { onEvent: handleEvent, onProgress: handleProgress, onError: fail });
+            boot();
         }
 
         let frame = 0;
@@ -319,7 +335,7 @@
             } else if (screen === 'intro' && !ready && now - bootedAt > LOAD_LIMIT) {
                 fail('The game took too long to load');
             } else if (screen === 'intro' && ready && !leaving && now - Math.max(readyAt, inputAt) > INTRO_IDLE) {
-                logVisit({ scenario: scenario.id, reason: 'walkedAway', phase: 'intro', pageMs: now - pageAt });
+                logVisit({ scenario: scenario.id, reason: 'walkedAway', phase: 'intro', pageMs: now - (bootedAt || pageAt) });
                 navigate(null);
             } else if (screen === 'starting' && now - startedAt > SETUP_TIMEOUT) {
                 fail('The scenario did not start');
@@ -380,7 +396,12 @@
         <Intro {scenario} {touch} {ready} {texturesLoaded} {start} {back} starting={screen === 'starting'} />
     {:else if screen === 'playing'}
         <div class="play" style:--inset={`${gameRect?.y || 0}px`}>
-            {#if !finale && (phaseText || remaining)}
+            {#if scene}
+                <div class="scene" transition:fade={{ duration: motion ? 250 : 0 }}>
+                    <img src={scene} alt="" />
+                    <p><span class="spinner"></span>{phaseText}</p>
+                </div>
+            {:else if !finale && (phaseText || remaining)}
                 <div class="hud" class:warning>
                     {#if phaseText}
                         <span class="hud-phase">{phaseText}</span>
@@ -416,6 +437,10 @@
         <Ending remaining={Math.max(0, ERROR_SECONDS * 1000 - (now - errorAt))} seconds={ERROR_SECONDS} />
     {/if}
 </div>
+
+{#if leaving}
+    <div class="leaving" aria-hidden="true"></div>
+{/if}
 
 <style>
     canvas {
@@ -544,5 +569,73 @@
         font-size: 2em;
         font-variant-numeric: tabular-nums;
         color: var(--gold);
+    }
+
+    .leaving {
+        position: fixed;
+        inset: 0;
+        z-index: 10;
+        background: radial-gradient(ellipse at center, #103563ce, transparent 83%), var(--plate);
+    }
+
+    @media (prefers-reduced-motion: no-preference) {
+        .scene {
+        position: fixed;
+        inset: 0;
+        display: grid;
+        place-content: center;
+        justify-items: center;
+        gap: 4dvh;
+        background: radial-gradient(ellipse at center, #103563ce, transparent 83%), var(--plate);
+        color: var(--text);
+        font-family: var(--display-font);
+        font-size: max(22px, min(4.5vw, 6dvh));
+    }
+
+    .scene img {
+        width: min(70vw, 60dvh);
+        aspect-ratio: 4 / 3;
+        object-fit: cover;
+        border: max(6px, 1vmin) solid var(--brick);
+        border-radius: max(10px, 1.6vmin);
+        box-shadow: 0 1.2vmin 3vmin #00000059;
+    }
+
+    .scene p {
+        display: flex;
+        align-items: center;
+        gap: .6em;
+        margin: 0;
+    }
+
+    .spinner {
+        width: .8em;
+        height: .8em;
+        border: .14em solid #ffffff40;
+        border-top-color: var(--gold);
+        border-radius: 50%;
+    }
+
+    @media (prefers-reduced-motion: no-preference) {
+        .spinner {
+            animation: spin 1.2s linear infinite;
+        }
+
+        @keyframes spin {
+            to {
+                transform: rotate(360deg);
+            }
+        }
+    }
+
+    .leaving {
+            animation: cover .15s ease-out;
+        }
+
+        @keyframes cover {
+            from {
+                opacity: 0;
+            }
+        }
     }
 </style>
