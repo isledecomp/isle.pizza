@@ -61,30 +61,39 @@ const gameFiles = [
 
 const texturePath = name => `/LEGO/textures/${name}.gif.bmp`;
 const revisedTextures = [
-    'bth1chst', 'bth2chst', 'cheker01', 'doctor', 'flowers', 'fruit', 'jfrnt', 'mamachst', 'mech',
-    'pebblesx', 'polkadot', 'rockx', 'sandredx', 'vest', 'water2x', 'wnbars'
+    'bowtie', 'cave_24x', 'caverocx', 'caverokx', 'construct', 'e', 'g', 'gasroad', 'grassx',
+    'jfrnt', 'jside', 'l', 'mamamap', 'mitesx', 'nickmap', 'noramap', 'nwcurve', 'o', 'papamap',
+    'pebblesx', 'peppmap', 'pizcurve', 'relrel01', 'road1way', 'road3wa2', 'road3wa3', 'road3way',
+    'road4way', 'roadstr8', 'rock', 'rock07', 'rock08', 'rockrd3', 'rockrd3b', 'rockrd4', 'rockx',
+    'sandredx', 'se_curve', 'shftchst', 'tightcrv', 'vest', 'w_curve', 'water2x'
+];
+const previousTextures = [
+    'bth1chst', 'bth2chst', 'cheker01', 'doctor', 'flowers', 'fruit', 'mamachst', 'mech', 'polkadot',
+    'wnbars'
 ];
 const textureFiles = [
     ...revisedTextures,
-    'bank01', 'banner', 'beach', 'bowtie', 'brela_01', 'capch', 'capdb', 'capjs', 'capmd', 'caprc',
-    'cave_24x', 'caverocx', 'caverokx', 'checkdn', 'construct', 'copchest', 'donut', 'duncovr', 'e',
-    'finish', 'g', 'gasroad', 'grassx', 'info0000', 'infochst', 'jailpad', 'jsfrnt3', 'jsfrnt4', 'jside',
-    'jswnsh5', 'jswnsh6', 'l', 'mamamap', 'medic01', 'mitesx', 'nickchst', 'nickmap', 'norachst', 'noramap',
-    'nwcurve', 'o', 'octan01', 'octsq01', 'papachst', 'papamap', 'pepperha', 'peppizza', 'peppmap',
-    'peprchst', 'pianokys', 'pizcurve', 'pizza', 'pizza01', 'polbar01', 'polbar02', 'polbla01', 'polwhi01',
-    'post', 'postchst', 'question', 'rac1chst', 'rac2chst', 'radar', 'raddis01', 'rc-butn', 'rcfrnt5',
-    'rcfrnt6', 'rcfrnt7', 'rcside1', 'rcside2', 'rcside3', 'redskul', 'relrel01', 'road1way', 'road3wa2',
-    'road3wa3', 'road3way', 'road4way', 'roadstr8', 'rock', 'rock07', 'rock08', 'rockrd3', 'rockrd3b',
-    'rockrd4', 'roofpiz', 'rope2', 'se_curve', 'shftchst', 'shift000', 'shldwn02', 'skull', 'supr2_01',
-    'tightcrv', 'towrtop', 'unkchst', 'val_02', 'w_curve'
+    ...previousTextures,
+    'bank01', 'banner', 'beach', 'brela_01', 'capch', 'capdb', 'capjs', 'capmd', 'caprc', 'checkdn',
+    'copchest', 'donut', 'duncovr', 'finish', 'info0000', 'infochst', 'jailpad', 'jsfrnt3',
+    'jsfrnt4', 'jswnsh5', 'jswnsh6', 'medic01', 'nickchst', 'norachst', 'octan01', 'octsq01',
+    'papachst', 'pepperha', 'peppizza', 'peprchst', 'pianokys', 'pizza', 'pizza01', 'polbar01',
+    'polbar02', 'polbla01', 'polwhi01', 'post', 'postchst', 'question', 'rac1chst', 'rac2chst',
+    'radar', 'raddis01', 'rc-butn', 'rcfrnt5', 'rcfrnt6', 'rcfrnt7', 'rcside1', 'rcside2', 'rcside3',
+    'redskul', 'roofpiz', 'rope2', 'shift000', 'shldwn02', 'skull', 'supr2_01', 'towrtop', 'unkchst',
+    'val_02'
 ].map(texturePath);
 
-// Version only the offline copies that changed under the same filename.
-const revisedArtwork = new Set([
-    ...revisedTextures.map(texturePath),
-    '/LEGO/extra/widescreen.si'
+// Keep existing cache keys for unchanged artwork so an update only downloads new files.
+const artworkVersions = new Map([
+    ...revisedTextures.map(name => [texturePath(name), 'a5cac5e8']),
+    ...previousTextures.map(name => [texturePath(name), '6dd22d8b']),
+    ['/LEGO/extra/widescreen.si', '6dd22d8b']
 ]);
-const offlinePath = path => revisedArtwork.has(path) ? `${path}?v=6dd22d8b` : path;
+const offlinePath = path => {
+    const version = artworkVersions.get(path);
+    return version ? `${path}?v=${version}` : path;
+};
 
 const rangeRequestsPlugin = new RangeRequestsPlugin();
 const normalizePathPlugin = {
