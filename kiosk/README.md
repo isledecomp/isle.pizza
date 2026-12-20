@@ -42,7 +42,15 @@ ending scene, so they don't talk over the scenario.
 - Play again opens the same intro. All games returns to the chooser. The result includes a QR code for
   isle.pizza. A load failure caught by the page shows an eight-second return countdown.
 - The game reads its settings from `kiosk.ini` in the browser's private storage for isle.pizza, so the main site's own
-  settings are never used or changed.
+  settings are never used or changed. If the browser refuses private storage (some private or locked-down profiles),
+  the Graphics switch is hidden and the game runs with its original settings.
+- The page looks after itself. A chosen intro that nobody touches for a minute returns to the chooser. If the game
+  stops responding (no ending 20 seconds after the clock or an idle countdown runs out, a setup that takes over 90
+  seconds, an ending scene longer than two minutes) the page shows its error screen and reloads. If the page's own
+  script fails to load, `index.html` reloads the chooser after 20 seconds.
+- Each finished visit and each failure is noted in the browser's local storage under `kiosk-log` (the last 100,
+  with time, scenario, how it ended, the phase and how long it was played). To read it, open the browser console on
+  the kiosk page and run `JSON.parse(localStorage['kiosk-log'])`.
 
 ## Running it on a kiosk machine
 
@@ -51,17 +59,25 @@ ending scene, so they don't talk over the scenario.
   The autoplay flag keeps audio from waiting for a user gesture.
 - The build scenario needs a mouse or touchscreen for dragging pieces. Driving works with arrow keys, a gamepad or touch.
 - The page streams the game from isle.pizza. Without a reliable connection, use the native build instead (below).
+- Have the machine reopen the kiosk URL if the browser exits or shows its own error page (for example a launcher or
+  scheduled task that restarts the browser). The page recovers from game problems by itself, but not from the browser
+  failing to load the page at all.
+- Before opening, try the setup the way visitors will: a visitor who walks away at the intro, mid-game and on the
+  result screen; a full timeout; Play again; the network dropping during a game; the screen sleeping and waking. Then
+  check `kiosk-log` for anything unexpected.
 
 ## Native
 
 The same scenarios run in the native build of the `kiosk` branch:
 
 ```
-isle --scenario jetski-race [--time-limit 180] [--idle-timeout 60] [--laps 1] [--build-time 90]
+isle --scenario jetski-race [--time-limit 180] [--idle-timeout 60] [--laps 1] [--build-time 90] [--wait-for-start]
 isle --list-scenarios
 ```
 
-The game exits when the scenario ends, so a launcher script can show its own screens and start it again.
+The game exits when the scenario ends, so a launcher script can show its own screens and start it again. With
+`--wait-for-start` it waits on the Information Center until Enter, Space, a click or a tap. Times are whole seconds
+(0 means no limit) and laps are 1 to 9; anything else stops the game with a message.
 
 ## Editing the exhibition
 
@@ -74,8 +90,9 @@ A seventh entry adds paging buttons automatically. To preview one intro directly
 | `title`, `blurb`, `duration` | Use a short title and a sentence that fits in two lines on the card. Duration is a visitor estimate. The game supplies the actual limit. |
 | `image`, `crop`, `brick` | Import a local 4:3 WebP like the existing 640 × 480 images. Cards crop to equal windows. Optional `crop` sets the CSS object position on the card, e.g. `'50% 68%'` shows more of the bottom. Use a brick with contrasting `color` and `ink`. |
 | `intro`, `controls` | Keep the story to two short paragraphs. Reuse `drive` or `walk`, or supply actions with `keys` and optional `touch` arrays. The current guide fits up to four short actions. |
-| `phases`, `touchHintPhases`, `finale` | Match the phase IDs in the canvas events. Keep each goal to one line. List phases where sliding makes sense and list ending scenes separately. Supply `finale: []` if there are none. |
+| `phases`, `touchHintPhases`, `finale` | Match the phase IDs in the canvas events. Keep each goal to one line. List phases where sliding makes sense. Ending scenes are marked by the game (`"finale": true` on the phase event), so `finale` is only needed for extra phases the page should treat as an ending. |
 | `result`, `timeUp` | The optional result function receives the game's result object. Return a headline, message and optional badge with a colour and label. Use `timeUp` for a custom timeout headline and message. |
+| `options` | Optional limits for this scenario, in whole seconds: `{ timeLimit: 150, idleTimeout: 45, laps: 1, buildTime: 60 }`. Leave a key out to keep the game's default for that scenario (time limit, 60 s idle, its laps, 90 s of building before the game helps). Update `duration` to match. |
 
 Check both orientations, keyboard and touch, and a short window after edits. Check the longest goal,
 the badge and QR code, idle and timeout returns, and both buttons on the result. The page uses system
@@ -125,5 +142,8 @@ runs as a worker and needs the embedder policy there too.
 2. `npm run kiosk:dev` serves the page at `http://localhost:5174/kiosk/` with the game data from `LEGO/`.
 3. `npm run kiosk:build` writes `dist-kiosk/kiosk/` with hashed game files, and points the game's language lookup at
    `kiosk.ini`.
-4. `npm run kiosk:deploy -- dev` (or `production`) builds and uploads `dist-kiosk/kiosk/` to R2 under `kiosk/`. Purge the
-   Cloudflare cache afterwards.
+4. `npm run kiosk:deploy -- dev` (or `production`) builds and uploads `dist-kiosk/kiosk/` to R2 under `kiosk/`, with
+   `index.html` last so a page is never published before its files. Purge the Cloudflare cache afterwards.
+
+After adding or changing a scenario, check that its ID appears in `isle --list-scenarios`, that every phase ID the
+game sends has a label in `phases`, and play it once to a result, once into the idle ending and once into a timeout.

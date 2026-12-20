@@ -1,13 +1,33 @@
 import { CONFIG_PATH, getMode, writeConfig } from './modes.js';
 
-export async function bootGame(canvas, scenarioId, { onEvent, onProgress, onError }) {
+const optionFlags = {
+    timeLimit: '--time-limit',
+    idleTimeout: '--idle-timeout',
+    laps: '--laps',
+    buildTime: '--build-time'
+};
+
+function scenarioArguments(scenario) {
+    const args = ['--scenario', scenario.id];
+    for (const [key, flag] of Object.entries(optionFlags)) {
+        const value = scenario.options?.[key];
+        if (Number.isInteger(value) && value >= 0) {
+            args.push(flag, String(value));
+        }
+    }
+    return args;
+}
+
+export async function bootGame(canvas, scenario, { onEvent, onProgress, onError }) {
     canvas.addEventListener('kiosk', (event) => onEvent(event.detail));
     canvas.addEventListener('extensionProgress', (event) => onProgress(event.detail));
 
-    await writeConfig(getMode());
+    if (!(await writeConfig(getMode())) && !(await writeConfig(getMode()))) {
+        console.warn('[Kiosk] Playing with the game defaults; the graphics setting could not be saved');
+    }
 
     window.Module = {
-        arguments: ['--ini', CONFIG_PATH, '--scenario', scenarioId, '--wait-for-start'],
+        arguments: ['--ini', CONFIG_PATH, ...scenarioArguments(scenario), '--wait-for-start'],
         canvas,
         print: (...text) => console.log(...text),
         printErr: (...text) => console.info(...text),

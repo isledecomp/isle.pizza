@@ -6,6 +6,7 @@
     import Ending from './Ending.svelte';
     import { findScenario, outro } from './scenarios.js';
     import { bootGame, startGame } from './game.js';
+    import { logVisit } from './log.js';
 
     const OUTRO_SECONDS = 15;
     const TOUCH_HINT_MS = 7000;
@@ -13,6 +14,9 @@
     const LOAD_TIMEOUT = 120000;
     const SETUP_TIMEOUT = 90000;
     const TIMER_WARNING = 15000;
+    const INTRO_IDLE = 60000;
+    const PLAY_GRACE = 20000;
+    const FINALE_TIMEOUT = 120000;
 
     const NEXT_KEY = 'kiosk-next';
     const requested = sessionStorage.getItem(NEXT_KEY) || new URLSearchParams(window.location.search).get('scenario');
@@ -37,11 +41,14 @@
     let outroAt = $state(0);
     let hintAt = $state(0);
     let errorAt = $state(0);
+    let readyAt = 0;
+    let startedAt = 0;
+    let inputAt = 0;
+    let finale = $state(false);
     let now = $state(Date.now());
     let home = $state();
     const touch = window.matchMedia('(pointer: coarse)').matches;
 
-    let finale = $derived(!!scenario && scenario.finale.includes(phase));
     let phaseText = $derived(scenario?.phases[phase] || '');
     let remaining = $derived(
         timeLimit > 0 && playingAt ? Math.max(0, timeLimit * 1000 - ((finale ? finaleAt : now) - playingAt)) : 0
@@ -79,6 +86,7 @@
             return;
         }
         screen = 'starting';
+        startedAt = Date.now();
         resumeAudio();
         startGame();
         canvas?.focus();
@@ -89,24 +97,31 @@
             return;
         }
         console.warn('[Kiosk] ' + reason);
+        logVisit({ scenario: scenario?.id, reason: 'error', phase, detail: reason });
         screen = 'error';
         errorAt = Date.now();
     }
 
     function handleEvent(event) {
+        if (screen === 'error' || leaving) {
+            return;
+        }
         switch (event.type) {
             case 'ready':
                 ready = true;
+                readyAt = Date.now();
                 timeLimit = event.timeLimit;
                 break;
             case 'starting':
                 if (screen === 'intro') {
                     screen = 'starting';
+                    startedAt = Date.now();
                 }
                 break;
             case 'playing':
                 timeLimit = event.timeLimit;
                 playingAt = Date.now();
+                finale = false;
                 phase = event.phase;
                 screen = 'playing';
                 canvas?.focus();
@@ -115,7 +130,8 @@
             case 'phase':
                 phase = event.phase;
                 showTouchHint(event.phase);
-                if (scenario.finale.includes(event.phase)) {
+                if (!finale && (event.finale || scenario.finale?.includes(event.phase))) {
+                    finale = true;
                     finaleAt = Date.now();
                     idleDeadline = 0;
                 }
@@ -127,6 +143,17 @@
                 idleDeadline = 0;
                 break;
             case 'end':
+                if (event.reason === 'error') {
+                    fail('The scenario could not start (' + JSON.stringify(event.result || {}) + ')');
+                    break;
+                }
+                logVisit({
+                    scenario: scenario.id,
+                    reason: event.reason,
+                    phase,
+                    playedMs: event.playedMs,
+                    result: event.result
+                });
                 ending = outro(scenario, event);
                 idleDeadline = 0;
                 outroAt = Date.now();
@@ -214,16 +241,24 @@
         }
     }
 
+    function noteInput() {
+        inputAt = Date.now();
+    }
+
     onMount(() => {
         const bootedAt = Date.now();
         const gestures = ['pointerup', 'touchend', 'click', 'keydown'];
         for (const type of gestures) {
             window.addEventListener(type, resumeAudio, true);
         }
+        const inputs = ['pointerdown', 'touchstart', 'keydown', 'wheel'];
+        for (const type of inputs) {
+            window.addEventListener(type, noteInput, { capture: true, passive: true });
+        }
         const onPageShow = (event) => event.persisted && window.location.reload();
         window.addEventListener('pageshow', onPageShow);
         if (scenario) {
-            bootGame(canvas, scenario.id, { onEvent: handleEvent, onProgress: handleProgress, onError: fail });
+            bootGame(canvas, scenario, { onEvent: handleEvent, onProgress: handleProgress, onError: fail });
         }
 
         let frame = 0;
@@ -233,8 +268,21 @@
 
             if (screen === 'intro' && !ready && now - bootedAt > LOAD_TIMEOUT) {
                 fail('The game did not finish loading');
-            } else if (screen === 'starting' && now - bootedAt > LOAD_TIMEOUT + SETUP_TIMEOUT) {
+            } else if (screen === 'intro' && ready && now - Math.max(readyAt, inputAt) > INTRO_IDLE) {
+                navigate(null);
+            } else if (screen === 'starting' && now - startedAt > SETUP_TIMEOUT) {
                 fail('The scenario did not start');
+            } else if (screen === 'playing' && finale && now - finaleAt > FINALE_TIMEOUT) {
+                fail('The ending scene did not finish');
+            } else if (
+                screen === 'playing' &&
+                !finale &&
+                timeLimit > 0 &&
+                now - playingAt > timeLimit * 1000 + PLAY_GRACE
+            ) {
+                fail('The game did not end on time');
+            } else if (screen === 'playing' && idleDeadline && now > idleDeadline + PLAY_GRACE) {
+                fail('The game did not end after the idle warning');
             } else if (screen === 'outro' && outroLeft === 0) {
                 navigate(null);
             } else if (screen === 'error' && now - errorAt > ERROR_SECONDS * 1000) {
@@ -249,6 +297,9 @@
             cancelAnimationFrame(frame);
             for (const type of gestures) {
                 window.removeEventListener(type, resumeAudio, true);
+            }
+            for (const type of inputs) {
+                window.removeEventListener(type, noteInput, { capture: true });
             }
             window.removeEventListener('pageshow', onPageShow);
         };

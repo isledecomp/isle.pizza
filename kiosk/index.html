@@ -10,11 +10,20 @@
     <link rel="icon" type="image/png" href="/favicon.png">
     <style>
         html, body { margin: 0; height: 100%; background-color: #000000; }
+        #kiosk-boot { position: fixed; inset: 0; display: grid; place-items: center; color: #9fb3c8; font: 600 1.4rem system-ui, sans-serif; }
     </style>
+    <script>
+        window.kioskBootRetry = setTimeout(function () {
+            try {
+                sessionStorage.removeItem('kiosk-next');
+            } catch (error) {}
+            window.location.replace(window.location.pathname);
+        }, 20000);
+    </script>
 </head>
 
 <body>
-    <div id="kiosk"></div>
+    <div id="kiosk"><div id="kiosk-boot">Loading LEGO Island…</div></div>
     <script type="module" src="./src/main.js"></script>
 </body>
 

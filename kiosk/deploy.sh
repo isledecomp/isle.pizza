@@ -86,7 +86,7 @@ get_content_type() {
 echo "Uploading to R2 (bucket: $R2_BUCKET, prefix: ${R2_PREFIX}kiosk/)..."
 
 cd "$DIST"
-find . -type f | sort | while read -r file; do
+{ find . -type f ! -name index.html | sort; echo index.html; } | while read -r file; do
     file="${file#./}"
     key="${R2_PREFIX}kiosk/${file}"
     ct=$(get_content_type "$file")
