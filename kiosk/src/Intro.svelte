@@ -358,10 +358,30 @@
     @media (max-height: 460px) and (max-width: 480px) {
         .briefing {
             font-size: 14px;
-            gap: .6em;
-            padding-block: 0;
+            grid-template-columns: auto minmax(0, 1fr);
+            grid-template-rows: auto;
+            gap: 0 .7em;
+            padding: 0 5%;
         }
 
+        .duration { display: none; }
+        .story { display: contents; }
+
+        h1,
+        .story > p,
+        .guide,
+        .starting .launch {
+            grid-column: 1 / -1;
+        }
+
+        .briefing .back {
+            grid-area: auto;
+            order: 1;
+        }
+
+        .launch { order: 2; }
+        .start { min-width: 0; }
+        .loading { font-size: 1em; }
         h1 { font-size: 1.55em; }
         p { line-height: 1.22; }
         .guide { margin: .55em 0; padding-block: .5em; }
