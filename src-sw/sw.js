@@ -59,30 +59,39 @@ const gameFiles = [
     "/LEGO/Scripts/Race/JETRACER.SI", "/LEGO/data/WORLD.WDB"
 ];
 
-const textureFiles = [
-    "/LEGO/textures/beach.gif.bmp", "/LEGO/textures/doctor.gif.bmp", "/LEGO/textures/infochst.gif.bmp",
-    "/LEGO/textures/o.gif.bmp", "/LEGO/textures/relrel01.gif.bmp", "/LEGO/textures/rockx.gif.bmp",
-    "/LEGO/textures/water2x.gif.bmp", "/LEGO/textures/bowtie.gif.bmp", "/LEGO/textures/e.gif.bmp",
-    "/LEGO/textures/jfrnt.gif.bmp", "/LEGO/textures/papachst.gif.bmp", "/LEGO/textures/road1way.gif.bmp",
-    "/LEGO/textures/sandredx.gif.bmp", "/LEGO/textures/w_curve.gif.bmp", "/LEGO/textures/brela_01.gif.bmp",
-    "/LEGO/textures/flowers.gif.bmp", "/LEGO/textures/l6.gif.bmp", "/LEGO/textures/pebblesx.gif.bmp",
-    "/LEGO/textures/road3wa2.gif.bmp", "/LEGO/textures/se_curve.gif.bmp", "/LEGO/textures/wnbars.gif.bmp",
-    "/LEGO/textures/bth1chst.gif.bmp", "/LEGO/textures/fruit.gif.bmp", "/LEGO/textures/l.gif.bmp",
-    "/LEGO/textures/pizcurve.gif.bmp", "/LEGO/textures/road3wa3.gif.bmp", "/LEGO/textures/shftchst.gif.bmp",
-    "/LEGO/textures/bth2chst.gif.bmp", "/LEGO/textures/gasroad.gif.bmp", "/LEGO/textures/mamachst.gif.bmp",
-    "/LEGO/textures/polbar01.gif.bmp", "/LEGO/textures/road3way.gif.bmp", "/LEGO/textures/tightcrv.gif.bmp",
-    "/LEGO/textures/cheker01.gif.bmp", "/LEGO/textures/g.gif.bmp", "/LEGO/textures/mech.gif.bmp",
-    "/LEGO/textures/polkadot.gif.bmp", "/LEGO/textures/road4way.gif.bmp", "/LEGO/textures/unkchst.gif.bmp",
-    "/LEGO/textures/construct.gif.bmp", "/LEGO/textures/grassx.gif.bmp", "/LEGO/textures/nwcurve.gif.bmp",
-    "/LEGO/textures/redskul.gif.bmp", "/LEGO/textures/roadstr8.gif.bmp", "/LEGO/textures/vest.gif.bmp"
+const texturePath = name => `/LEGO/textures/${name}.gif.bmp`;
+const revisedTextures = [
+    'bth1chst', 'bth2chst', 'cheker01', 'doctor', 'flowers', 'fruit', 'jfrnt', 'mamachst', 'mech',
+    'pebblesx', 'polkadot', 'rockx', 'sandredx', 'vest', 'water2x', 'wnbars'
 ];
+const textureFiles = [
+    ...revisedTextures,
+    'bank01', 'banner', 'beach', 'bowtie', 'brela_01', 'capch', 'capdb', 'capjs', 'capmd', 'caprc',
+    'cave_24x', 'caverocx', 'caverokx', 'checkdn', 'construct', 'copchest', 'donut', 'duncovr', 'e',
+    'finish', 'g', 'gasroad', 'grassx', 'info0000', 'infochst', 'jailpad', 'jsfrnt3', 'jsfrnt4', 'jside',
+    'jswnsh5', 'jswnsh6', 'l', 'mamamap', 'medic01', 'mitesx', 'nickchst', 'nickmap', 'norachst', 'noramap',
+    'nwcurve', 'o', 'octan01', 'octsq01', 'papachst', 'papamap', 'pepperha', 'peppizza', 'peppmap',
+    'peprchst', 'pianokys', 'pizcurve', 'pizza', 'pizza01', 'polbar01', 'polbar02', 'polbla01', 'polwhi01',
+    'post', 'postchst', 'question', 'rac1chst', 'rac2chst', 'radar', 'raddis01', 'rc-butn', 'rcfrnt5',
+    'rcfrnt6', 'rcfrnt7', 'rcside1', 'rcside2', 'rcside3', 'redskul', 'relrel01', 'road1way', 'road3wa2',
+    'road3wa3', 'road3way', 'road4way', 'roadstr8', 'rock', 'rock07', 'rock08', 'rockrd3', 'rockrd3b',
+    'rockrd4', 'roofpiz', 'rope2', 'se_curve', 'shftchst', 'shift000', 'shldwn02', 'skull', 'supr2_01',
+    'tightcrv', 'towrtop', 'unkchst', 'val_02', 'w_curve'
+].map(texturePath);
+
+// Version only the offline copies that changed under the same filename.
+const revisedArtwork = new Set([
+    ...revisedTextures.map(texturePath),
+    '/LEGO/extra/widescreen.si'
+]);
+const offlinePath = path => revisedArtwork.has(path) ? `${path}?v=6dd22d8b` : path;
 
 const rangeRequestsPlugin = new RangeRequestsPlugin();
 const normalizePathPlugin = {
     cacheKeyWillBeUsed: async ({ request }) => {
         const url = new URL(request.url);
         const normalizedPath = url.pathname.replace(/\/{2,}/g, '/');
-        const normalizedUrl = url.origin + normalizedPath;
+        const normalizedUrl = url.origin + offlinePath(normalizedPath);
         if (request.url === normalizedUrl) {
             return request;
         }
@@ -97,7 +106,12 @@ const normalizePathPlugin = {
 class LegoCacheStrategy extends Strategy {
     async _handle(request, handler) {
         const cacheKeyRequest = await normalizePathPlugin.cacheKeyWillBeUsed({ request });
-        const cachedResponse = await caches.match(cacheKeyRequest);
+        let cachedResponse = await caches.match(cacheKeyRequest);
+        // Keep the previous install playable until the user downloads the refresh.
+        // The installer's versioned requests must always miss the old entries.
+        if (!cachedResponse && cacheKeyRequest.url.includes('?') && !request.url.includes('?')) {
+            cachedResponse = await caches.match(cacheKeyRequest, { ignoreSearch: true });
+        }
 
         if (cachedResponse) {
             return await rangeRequestsPlugin.cachedResponseWillBeUsed({
@@ -130,7 +144,10 @@ async function checkCacheStatus(language, hdTextures, siFiles, client) {
     const cacheName = getLanguageCacheName(language);
     const cache = await caches.open(cacheName);
     const requests = await cache.keys();
-    const cachedUrls = requests.map(req => new URL(req.url).pathname);
+    const cachedUrls = new Set(requests.map(req => {
+        const url = new URL(req.url);
+        return url.pathname + url.search;
+    }));
     let requiredFiles = gameFiles;
     if (hdTextures) {
         requiredFiles = requiredFiles.concat(textureFiles);
@@ -138,7 +155,7 @@ async function checkCacheStatus(language, hdTextures, siFiles, client) {
     if (siFiles.length > 0) {
         requiredFiles = requiredFiles.concat(siFiles);
     }
-    const missingFiles = requiredFiles.filter(file => !cachedUrls.includes(file));
+    const missingFiles = requiredFiles.map(offlinePath).filter(file => !cachedUrls.has(file));
 
     client.postMessage({
         action: 'cache_status',
