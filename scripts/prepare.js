@@ -96,6 +96,7 @@ const LANGUAGES = Object.values(VERSIONS);
 
 const TARGET_DIR = path.join(process.cwd(), 'LEGO');
 const LANGUAGES_FILE = path.join(TARGET_DIR, 'languages.json');
+const EXTRAS_FILE = path.join(TARGET_DIR, 'extras.json');
 
 const { values: args } = parseArgs({
   options: {
@@ -456,9 +457,14 @@ async function main() {
     const available = LANGUAGES.filter(code => code === language || packs.has(code));
     await fs.writeFile(LANGUAGES_FILE, JSON.stringify({ base: language, available }) + '\n');
 
+    const extrasFolder = path.join(sourcePath, 'extra');
+    const availableExtras = await pathExists(extrasFolder) ? await fs.readdir(extrasFolder) : [];
+    await fs.writeFile(EXTRAS_FILE, JSON.stringify(availableExtras) + '\n');
+
     const totalCreated = result.created.length + optionalCreated.length + languageCreated.length;
     console.log(`\nSetup complete! Created ${totalCreated} symlinks (${result.created.length} required, ${optionalCreated.length} optional, ${languageCreated.length} localized).`);
     console.log(`Versions available: ${available.join(', ')}`);
+    console.log(`Extras available: ${availableExtras.length ? availableExtras.join(', ') : 'None'}`);
     console.log('You can now run `npm run dev`.');
 
   } finally {
