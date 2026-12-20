@@ -457,8 +457,7 @@ async function main() {
     const available = LANGUAGES.filter(code => code === language || packs.has(code));
     await fs.writeFile(LANGUAGES_FILE, JSON.stringify({ base: language, available }) + '\n');
 
-    const extrasFolder = path.join(sourcePath, 'extra');
-    const availableExtras = await pathExists(extrasFolder) ? await fs.readdir(extrasFolder) : [];
+    const availableExtras = optionalFiles.extra.map(({ filename }) => filename);
     await fs.writeFile(EXTRAS_FILE, JSON.stringify(availableExtras) + '\n');
 
     const totalCreated = result.created.length + optionalCreated.length + languageCreated.length;

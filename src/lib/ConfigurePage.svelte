@@ -101,8 +101,6 @@
                 ...Object.fromEntries(EXTRAS.map(name => [name, false]))
             }, 'en'));
         } else if (preset === 'modern') {
-            let hdMusicSupported = $extraAssets && $extraAssets.includes('hdmusic.si');
-            let widescreenBackgroundsSupported = $extraAssets && $extraAssets.includes('widescreen.si');
             settings.update(state => withLanguage({
                 ...state,
                 'Original Aspect Ratio': '0',
@@ -114,8 +112,8 @@
                 'Lighting Model': '1',
                 'Render Style': '0',
                 'Texture Loader': true,
-                'HD Music': hdMusicSupported,
-                'Widescreen Backgrounds': widescreenBackgroundsSupported
+                'HD Music': !$extraAssets || $extraAssets.includes('hdmusic.si'),
+                'Widescreen Backgrounds': !$extraAssets || $extraAssets.includes('widescreen.si')
             }, 'eo'));
         }
         if (!$opfsDisabled) {
