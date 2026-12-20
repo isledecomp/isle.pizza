@@ -3,11 +3,11 @@
     --navy: #071931;
     --gold: #ffda51;
     --text: #ffffff;
-    --ring: max(3px, .39vmin) solid #ffffff;
-    --offset: max(3px, .42vmin);
+    --ring: max(3px, .39dvmin) solid #ffffff;
+    --offset: max(3px, .42dvmin);
     --plate:
         radial-gradient(circle at 50% 46%, #ffffff08 25%, #00143522 27% 30%, transparent 32%)
-            center / max(24px, 4vmin) max(24px, 4vmin),
+            center / max(24px, 4dvmin) max(24px, 4dvmin),
         radial-gradient(ellipse at 50% 15%, #22568c, #113864 55%, #081d39);
     --text-muted: #d1e4fa;
     --display-font: 'Arial Rounded MT Bold', 'Arial Rounded MT', 'Trebuchet MS', Arial, Helvetica, sans-serif;

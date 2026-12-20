@@ -479,7 +479,7 @@
         align-items: center;
         height: 100%;
         color: white;
-        font: bold max(18px, min(3.15vw, 2.95dvh))/1.2 var(--display-font);
+        font: bold max(18px, min(3.15dvw, 2.95dvh))/1.2 var(--display-font);
     }
 
     .hud,
@@ -494,6 +494,7 @@
 
     .hud {
         margin-top: var(--margin);
+        max-width: 92%;
         gap: .8em;
         padding: .25em;
     }
@@ -507,10 +508,12 @@
 
     .hud-phase {
         padding-inline: .6em .15em;
+        text-wrap: balance;
     }
 
     .hud-phase::before {
         content: '';
+        flex-shrink: 0;
         width: .65em;
         height: .65em;
         background: var(--brick);
@@ -519,6 +522,7 @@
     }
 
     .hud-time {
+        flex-shrink: 0;
         font-variant-numeric: tabular-nums;
         color: var(--gold);
         background: #1a3758;
@@ -571,15 +575,7 @@
         color: var(--gold);
     }
 
-    .leaving {
-        position: fixed;
-        inset: 0;
-        z-index: 10;
-        background: radial-gradient(ellipse at center, #103563ce, transparent 83%), var(--plate);
-    }
-
-    @media (prefers-reduced-motion: no-preference) {
-        .scene {
+    .scene {
         position: fixed;
         inset: 0;
         display: grid;
@@ -616,9 +612,20 @@
         border-radius: 50%;
     }
 
+    .leaving {
+        position: fixed;
+        inset: 0;
+        z-index: 10;
+        background: radial-gradient(ellipse at center, #103563ce, transparent 83%), var(--plate);
+    }
+
     @media (prefers-reduced-motion: no-preference) {
         .spinner {
             animation: spin 1.2s linear infinite;
+        }
+
+        .leaving {
+            animation: cover .15s ease-out;
         }
 
         @keyframes spin {
@@ -626,16 +633,35 @@
                 transform: rotate(360deg);
             }
         }
-    }
-
-    .leaving {
-            animation: cover .15s ease-out;
-        }
 
         @keyframes cover {
             from {
                 opacity: 0;
             }
         }
+    }
+
+    @media (max-width: 600px), (max-height: 480px) {
+        .play { font-size: clamp(14px, 4.1dvmin, 18px); }
+        .hud { gap: .45em; }
+        .hud-phase { padding-inline: .45em 0; }
+        .hud-time { padding: .25em .5em; }
+
+        .touch-hint {
+            bottom: max(9px, var(--margin));
+            padding: .38em .75em;
+        }
+
+        .idle {
+            box-sizing: border-box;
+            flex-direction: row;
+            max-width: 91%;
+            text-align: left;
+            padding: 1em 1.2em;
+        }
+
+        .idle h2 { font-size: 1.5em; }
+        .idle p { text-wrap: balance; }
+        .idle-count { min-width: 1.25em; text-align: center; }
     }
 </style>
