@@ -115,7 +115,9 @@ fonts and local assets. Reduced motion disables the spinner animation, screen fa
    Call `Playing` when the goal changes, `BeginFinale` when the ending scene starts and `End` with the result
    when it is over. A scenario like `freeroam.cpp` can call `Playing` and let the time limit end it. Set
    `allowsExits` if visitors may get on and off vehicles and click things on the island. Without it, clicks on
-   buildings, vehicles and characters do nothing, so a stray tap can't end the visit.
+   buildings, vehicles and characters do nothing, so a stray tap can't end the visit. Use `isHandover` for areas
+   the game only passes through on the way to the next world, such as the beach before the jet ski race. The
+   island's music stays off there.
 2. Add the matching ID in `src/scenarios.js`. Copy the closest existing entry and change its data. For example,
    the race can use this complete entry with the existing imports and helpers.
 
