@@ -12,7 +12,7 @@
     import AudioTab from './config/AudioTab.svelte';
     import ExtrasTab from './config/ExtrasTab.svelte';
     import { installState, currentPage, opfsDisabled } from '../stores.js';
-    import { settings, saveSettings, reloadSettings, withLanguage, EXTRAS } from '../core/settings.js';
+    import { settings, saveSettings, reloadSettings, withLanguage, EXTRAS, extraAssets } from '../core/settings.js';
     import { checkCacheStatus, startInstall, startUninstall } from '../core/service-worker.js';
 
     // Inputs whose files the offline install has to know about
@@ -112,8 +112,8 @@
                 'Lighting Model': '1',
                 'Render Style': '0',
                 'Texture Loader': true,
-                'HD Music': true,
-                'Widescreen Backgrounds': true
+                'HD Music': !$extraAssets || $extraAssets.includes('hdmusic.si'),
+                'Widescreen Backgrounds': !$extraAssets || $extraAssets.includes('widescreen.si')
             }, 'eo'));
         }
         if (!$opfsDisabled) {

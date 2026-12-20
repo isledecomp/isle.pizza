@@ -27,6 +27,10 @@ export const settings = writable(null);
 // null means every version, as on isle.pizza.
 export const gameLanguages = writable(null);
 
+// The extra assets this server has (written by prepare:assets);
+// null means every extra, as on isle.pizza.
+export const extraAssets = writable(null);
+
 let fields = null;
 let resolveReady;
 export const settingsReady = new Promise(resolve => { resolveReady = resolve; });
@@ -167,6 +171,16 @@ async function loadGameLanguages() {
     }
 }
 
+async function loadExtraAssets() {
+    if (!import.meta.env.DEV) return null;
+    try {
+        const response = await fetch('/LEGO/extras.json');
+        return response.ok ? await response.json() : null;
+    } catch {
+        return null;
+    }
+}
+
 function fitLanguage() {
     const state = get(settings);
     const next = withLanguage(state, state.Language);
@@ -268,6 +282,7 @@ export async function reloadSettings() {
 export async function initSettings() {
     settings.set(defaultSettings());
     gameLanguages.set(await loadGameLanguages());
+    extraAssets.set(await loadExtraAssets());
 
     const root = await getOpfsRoot();
     if (!root) {
