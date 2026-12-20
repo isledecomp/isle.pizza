@@ -134,6 +134,7 @@ export const scenarios = [
         title: 'Ambulance rescue',
         blurb: 'Two people need a lift to the hospital. Sirens on!',
         image: ambulanceImage,
+        crop: '34% 50%',
         brick: bricks.green,
         duration: 'About 6 minutes',
         intro: [
