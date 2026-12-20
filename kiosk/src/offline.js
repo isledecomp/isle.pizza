@@ -1,6 +1,7 @@
 import { modes, getMode } from './modes.js';
 
 const BASE = new URL(import.meta.env.BASE_URL, window.location.origin);
+const WORKER = new URL('sw.js', BASE);
 const CACHE = 'kiosk-offline';
 const SETTING = 'kiosk-offline';
 const CHUNK = 8 * 1024 * 1024;
@@ -8,6 +9,8 @@ const DOWNLOADS = 2;
 const PROBES = 6;
 const RETRY_DELAY = 60000;
 const PAUSE_POLL = 1000;
+const CHECKED = 'kiosk-offline-checked';
+const CHECK_INTERVAL = 24 * 60 * 60 * 1000;
 
 const scripts = [
     'CREDITS.SI', 'INTRO.SI', 'NOCD.SI', 'SNDANIM.SI', 'Act2/ACT2MAIN.SI', 'Act3/ACT3.SI', 'Build/COPTER.SI',
@@ -46,7 +49,7 @@ function dataKey(file, index) {
 }
 
 function request(file, start, end) {
-    const headers = { Range: `bytes=${start}-${end}` };
+    const headers = { Range: `bytes=${start}-${end}`, 'X-Kiosk-Save': '1' };
     if (file.language !== 'any') {
         headers['Accept-Language'] = file.language;
     }
@@ -60,20 +63,24 @@ function totalSize(response) {
 
 async function inParallel(items, count, task) {
     const queue = [...items];
+    let failure = null;
     await Promise.all(
         Array.from({ length: Math.min(count, queue.length) }, async () => {
-            while (queue.length > 0) {
-                await task(queue.shift());
+            while (queue.length > 0 && !failure) {
+                try {
+                    await task(queue.shift());
+                } catch (error) {
+                    failure = error;
+                }
             }
         })
     );
+    if (failure) {
+        throw failure;
+    }
 }
 
-async function sizeOf(cache, file) {
-    const saved = await cache.match(dataKey(file, 0));
-    if (saved) {
-        return Number(saved.headers.get('X-Kiosk-Size'));
-    }
+async function probe(file) {
     const response = await request(file, 0, 0);
     const range = response.status === 206 && totalSize(response);
     if (range || response.status === 404) {
@@ -81,24 +88,88 @@ async function sizeOf(cache, file) {
     } else {
         await response.body?.cancel();
     }
-    if (!range && response.status === 404 && file.optional) {
-        await cache.put(dataKey(file, 0), new Response(null, { status: 404, headers: { 'X-Kiosk-Size': '0' } }));
-        return 0;
+    if (range) {
+        return { size: range.size, etag: response.headers.get('ETag') || '', missing: false };
     }
-    if (!range) {
-        throw new Error(`No size for ${file.path} (${response.status})`);
+    if (response.status === 404) {
+        return { size: 0, etag: '', missing: true };
     }
-    return range.size;
+    throw new Error(`No size for ${file.path} (${response.status})`);
 }
 
-async function saveChunk(cache, file, index, size) {
+async function savedInfo(cache, file) {
+    const saved = await cache.match(dataKey(file, 0));
+    if (!saved) {
+        return null;
+    }
+    return {
+        size: Number(saved.headers.get('X-Kiosk-Size')),
+        etag: saved.headers.get('X-Kiosk-ETag') || '',
+        missing: saved.status === 404
+    };
+}
+
+function sameVersion(entry, info) {
+    const etag = entry.headers.get('X-Kiosk-ETag') || '';
+    return Number(entry.headers.get('X-Kiosk-Size')) === info.size && (!info.etag || !etag || etag === info.etag);
+}
+
+async function forget(cache, file, size) {
+    for (let index = 0; index === 0 || index * CHUNK < size; index++) {
+        await cache.delete(dataKey(file, index));
+    }
+}
+
+async function infoFor(cache, file) {
+    const saved = await savedInfo(cache, file);
+    if (saved) {
+        return saved;
+    }
+    const info = await probe(file);
+    if (info.missing) {
+        if (!file.optional) {
+            throw new Error(`${file.path} is missing on the server`);
+        }
+        await cache.put(dataKey(file, 0), new Response(null, { status: 404, headers: { 'X-Kiosk-Size': '0' } }));
+    }
+    return info;
+}
+
+async function plan(cache, files, infos) {
+    const saved = new Set((await cache.keys()).map((entry) => entry.url));
+    let total = 0;
+    let done = 0;
+    const missing = [];
+    for (const file of files) {
+        const info = infos.get(file);
+        total += info.size;
+        for (let index = 0; index * CHUNK < info.size; index++) {
+            const key = dataKey(file, index);
+            const entry = saved.has(key) ? await cache.match(key) : null;
+            if (entry && sameVersion(entry, info)) {
+                done += Math.min(CHUNK, info.size - index * CHUNK);
+            } else {
+                missing.push({ file, index, info });
+            }
+        }
+    }
+    return { total, done, missing };
+}
+
+async function saveChunk(cache, file, index, info) {
     const start = index * CHUNK;
-    const end = Math.min(size, start + CHUNK) - 1;
+    const end = Math.min(info.size, start + CHUNK) - 1;
     const response = await request(file, start, end);
     const range = response.status === 206 && totalSize(response);
-    if (!range || range.start !== start || range.end !== end || range.size !== size) {
+    if (!range || range.start !== start || range.end !== end || range.size !== info.size) {
         await response.body?.cancel();
         throw new Error(`Unexpected answer for ${file.path} chunk ${index} (${response.status})`);
+    }
+    const etag = response.headers.get('ETag') || '';
+    if (info.etag && etag && etag !== info.etag) {
+        await response.body?.cancel();
+        await forget(cache, file, info.size);
+        throw new Error(`${file.path} changed on the server while saving`);
     }
     const body = await response.blob();
     if (body.size !== end - start + 1) {
@@ -109,11 +180,48 @@ async function saveChunk(cache, file, index, size) {
         new Response(body, {
             headers: {
                 'Content-Type': response.headers.get('Content-Type') || 'application/octet-stream',
-                'X-Kiosk-Size': String(size)
+                'X-Kiosk-Size': String(info.size),
+                'X-Kiosk-ETag': etag
             }
         })
     );
     return body.size;
+}
+
+async function revalidate(cache, files) {
+    let checked = 0;
+    try {
+        checked = Number(localStorage.getItem(CHECKED)) || 0;
+    } catch {}
+    if (Date.now() - checked < CHECK_INTERVAL || !navigator.onLine) {
+        return;
+    }
+    let changed = 0;
+    try {
+        await inParallel(files, PROBES, async (file) => {
+            const saved = await savedInfo(cache, file);
+            if (!saved) {
+                return;
+            }
+            const info = await probe(file);
+            const outdated =
+                !info.missing &&
+                (saved.missing || info.size !== saved.size || (saved.etag && info.etag && saved.etag !== info.etag));
+            if (outdated) {
+                changed++;
+                await forget(cache, file, saved.size);
+            }
+        });
+    } catch (error) {
+        console.warn('[Kiosk] Could not check the offline copy for updates: ' + error);
+        return;
+    }
+    try {
+        localStorage.setItem(CHECKED, String(Date.now()));
+    } catch {}
+    if (changed > 0) {
+        console.info(`[Kiosk] ${changed} saved files changed on the server and will be saved again`);
+    }
 }
 
 async function waitUntilActive(active) {
@@ -137,43 +245,41 @@ async function prepare(active, onStatus) {
     }
 
     const cache = await caches.open(CACHE);
-    const saved = new Set((await cache.keys()).map((entry) => entry.url));
-    const sizes = new Map();
-    await inParallel(files, PROBES, async (file) => sizes.set(file, await sizeOf(cache, file)));
-
-    let total = 0;
-    let done = 0;
-    const missing = [];
+    const known = new Map();
     for (const file of files) {
-        const size = sizes.get(file);
-        total += size;
-        for (let index = 0; index * CHUNK < size; index++) {
-            const length = Math.min(CHUNK, size - index * CHUNK);
-            if (saved.has(dataKey(file, index))) {
-                done += length;
-            } else {
-                missing.push({ file, index, size });
-            }
+        const info = await savedInfo(cache, file);
+        if (info) {
+            known.set(file, info);
         }
     }
+    if (known.size === files.length && (await plan(cache, files, known)).missing.length === 0) {
+        onStatus({ state: 'ready' });
+    } else {
+        onStatus({ state: 'saving', percent: null });
+    }
 
+    await revalidate(cache, files);
+    const infos = new Map();
+    await inParallel(files, PROBES, async (file) => infos.set(file, await infoFor(cache, file)));
+    const { total, done: saved, missing } = await plan(cache, files, infos);
     if (missing.length === 0) {
         return 'ready';
     }
 
     const estimate = await navigator.storage?.estimate?.();
-    if (estimate && estimate.quota - estimate.usage < total - done) {
-        console.warn(`[Kiosk] Not enough storage for the offline copy: need ${total - done} bytes, have ${estimate.quota - estimate.usage}`);
+    if (estimate && estimate.quota - estimate.usage < total - saved) {
+        console.warn(`[Kiosk] Not enough storage for the offline copy: need ${total - saved} bytes, have ${estimate.quota - estimate.usage}`);
         onStatus({ state: 'noSpace' });
         return 'noSpace';
     }
     await navigator.storage?.persist?.().catch(() => false);
 
-    console.info(`[Kiosk] Saving ${missing.length} parts (${total - done} bytes) for offline play`);
+    console.info(`[Kiosk] Saving ${missing.length} parts (${total - saved} bytes) for offline play`);
+    let done = saved;
     onStatus({ state: 'saving', percent: Math.floor((done * 100) / total) });
-    await inParallel(missing, DOWNLOADS, async ({ file, index, size }) => {
+    await inParallel(missing, DOWNLOADS, async ({ file, index, info }) => {
         await waitUntilActive(active);
-        done += await saveChunk(cache, file, index, size);
+        done += await saveChunk(cache, file, index, info);
         onStatus({ state: 'saving', percent: Math.min(99, Math.floor((done * 100) / total)) });
     });
     return 'saved';
@@ -205,29 +311,42 @@ async function removeOffline() {
             await caches.delete(name);
         }
     }
+    try {
+        localStorage.removeItem(CHECKED);
+    } catch {}
     console.info('[Kiosk] Offline play is off and the saved copy is removed');
+}
+
+async function controlled(registration) {
+    while (navigator.serviceWorker.controller?.scriptURL !== WORKER.href) {
+        registration.active?.postMessage('claim');
+        await new Promise((resolve) => setTimeout(resolve, PAUSE_POLL));
+    }
 }
 
 export function startOffline({ setting, active, onStatus }) {
     const on = wanted(setting);
-    if (!('serviceWorker' in navigator) || !window.caches) {
-        if (on) {
-            console.warn('[Kiosk] Offline play is not available in this browser');
-        }
-        return;
-    }
+    const supported = 'serviceWorker' in navigator && 'caches' in window;
     if (!on) {
-        if (setting !== null) {
+        if (setting !== null && supported) {
             removeOffline().catch((error) => console.warn('[Kiosk] Could not remove the offline copy: ' + error));
         }
         return;
     }
+    const unavailable = (reason) => {
+        console.warn('[Kiosk] Offline play is not available in this browser: ' + reason);
+        onStatus({ state: 'unavailable' });
+    };
+    if (!supported) {
+        unavailable('no service worker support');
+        return;
+    }
 
-    navigator.serviceWorker
-        .register(new URL('sw.js', BASE).pathname, { scope: BASE.pathname })
-        .catch((error) => console.warn('[Kiosk] Could not set up offline play: ' + error));
-
-    const run = async () => {
+    const run = async (registration) => {
+        if (navigator.serviceWorker.controller?.scriptURL !== WORKER.href) {
+            onStatus({ state: 'saving', percent: null });
+        }
+        await controlled(registration);
         let result;
         while (!result) {
             try {
@@ -239,15 +358,26 @@ export function startOffline({ setting, active, onStatus }) {
         }
         if (result === 'saved') {
             console.info('[Kiosk] The game is saved for offline play');
-            onStatus({ state: 'ready', fresh: true });
-        } else if (result === 'ready') {
-            onStatus({ state: 'ready', fresh: false });
+        }
+        if (result !== 'noSpace') {
+            onStatus({ state: 'ready' });
         }
     };
 
-    if (navigator.locks) {
-        navigator.locks.request('kiosk-offline', { ifAvailable: true }, (lock) => (lock ? run() : null));
-    } else {
-        run();
-    }
+    navigator.serviceWorker.register(WORKER.pathname, { scope: BASE.pathname }).then(
+        (registration) => {
+            if (!navigator.locks) {
+                run(registration);
+                return;
+            }
+            navigator.locks.request('kiosk-offline', { ifAvailable: true }, (lock) => {
+                if (lock) {
+                    return run(registration);
+                }
+                onStatus({ state: 'saving', percent: null });
+                navigator.locks.request('kiosk-offline', () => run(registration));
+            });
+        },
+        (error) => unavailable(String(error))
+    );
 }

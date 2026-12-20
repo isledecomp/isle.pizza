@@ -50,6 +50,12 @@ self.addEventListener('activate', (event) => {
     );
 });
 
+self.addEventListener('message', (event) => {
+    if (event.data === 'claim') {
+        event.waitUntil(self.clients.claim());
+    }
+});
+
 self.addEventListener('fetch', (event) => {
     const request = event.request;
     if (request.method !== 'GET') {
@@ -65,7 +71,9 @@ self.addEventListener('fetch', (event) => {
             event.respondWith(fromApp(indexUrl, request));
         }
     } else if (path.startsWith('/LEGO/')) {
-        event.respondWith(fromData(path, request));
+        if (!request.headers.has('X-Kiosk-Save')) {
+            event.respondWith(fromData(path, request));
+        }
     } else if (path.startsWith(scope.pathname) || url.href === iconUrl) {
         event.respondWith(fromApp(url.origin + path, request));
     }
