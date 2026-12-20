@@ -20,7 +20,6 @@
     const INTRO_IDLE = 60000;
     const PLAY_GRACE = 20000;
     const FINALE_TIMEOUT = 120000;
-    const OFFLINE_DONE_MS = 8000;
 
     const NEXT_KEY = 'kiosk-next';
     const pageAt = Date.now();
@@ -62,7 +61,6 @@
     let now = $state(Date.now());
     let home = $state();
     let offline = $state(null);
-    let offlineAt = $state(0);
     const touch = window.matchMedia('(pointer: coarse)').matches;
     const motion = window.matchMedia('(prefers-reduced-motion: no-preference)').matches;
 
@@ -76,12 +74,16 @@
     let outroLeft = $derived(outroAt ? Math.max(0, OUTRO_SECONDS * 1000 - (now - outroAt)) : 0);
     let offlineNote = $derived(
         offline?.state === 'saving'
-            ? `Saving the game for offline play · ${offline.percent}%`
+            ? offline.percent === null
+                ? 'Saving for offline play…'
+                : `Saving for offline play · ${offline.percent}%`
             : offline?.state === 'noSpace'
-              ? 'Not enough storage to save the game for offline play'
-              : offline?.state === 'ready' && offline.fresh && now - offlineAt < OFFLINE_DONE_MS
-                ? 'Ready to play offline'
-                : ''
+              ? 'Not enough space to save for offline play'
+              : offline?.state === 'unavailable'
+                ? 'Offline play isn’t available in this browser'
+                : offline?.state === 'ready'
+                  ? 'Ready to play offline'
+                  : ''
     );
 
     function showTouchHint(phaseId) {
@@ -343,7 +345,6 @@
             active: () => screen === 'home' && !leaving,
             onStatus: (status) => {
                 offline = status;
-                offlineAt = Date.now();
             }
         });
 
@@ -492,17 +493,15 @@
 
     .offline-note {
         position: absolute;
-        right: 1.4em;
-        bottom: .9em;
+        right: max(8px, .8em);
+        bottom: max(6px, .6em);
         margin: 0;
+        padding: .3em .75em;
+        border-radius: 1em;
         font-size: max(12px, .8rem);
-        color: var(--text-muted);
-    }
-
-    @media (max-width: 1099px), (max-height: 599px) {
-        .offline-note {
-            display: none;
-        }
+        color: var(--text);
+        background: var(--navy);
+        box-shadow: 0 .1em .4em #00102b66;
     }
 
     .announcement {
