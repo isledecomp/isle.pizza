@@ -24,7 +24,8 @@ A session ends when the scenario is finished, the time limit runs out, or nobody
 buttons, the registration book, Escape, saving and the menus are disabled. The visitor counts as registered, so the
 Information Center lets them leave again. Getting on and off vehicles is disabled too,
 except in `free-roam`. Background scenes that the game starts by itself are held back until play begins and during the
-ending scene, so they don't talk over the scenario.
+ending scene, so they don't talk over the scenario. The game stays silent while the page covers it. Once the
+loading screen is gone it holds still for a moment, then the scenario's scenes, voices and music begin.
 
 ## Using it
 
@@ -115,9 +116,12 @@ fonts and local assets. Reduced motion disables the spinner animation, screen fa
    Call `Playing` when the goal changes, `BeginFinale` when the ending scene starts and `End` with the result
    when it is over. A scenario like `freeroam.cpp` can call `Playing` and let the time limit end it. Set
    `allowsExits` if visitors may get on and off vehicles and click things on the island. Without it, clicks on
-   buildings, vehicles and characters do nothing, so a stray tap can't end the visit. Use `isHandover` for areas
-   the game only passes through on the way to the next world, such as the beach before the jet ski race. The
-   island's music stays off there.
+   buildings, vehicles and characters do nothing, so a stray tap can't end the visit. Make the first `Playing`
+   the moment the scene is ready, before its own sounds begin, and wrap that check in `ReadyToShow` so the
+   first picture is drawn before the page shows it. Some worlds start their sounds in the same step that draws
+   them. The build room and the race hold those while the page covers the game (`HandleBuildIntro`,
+   `HandleRaceStart`). Call `Cover` for a phase listed in the page's `scenes`, like `toRace`. The next `Playing`
+   shows the game again the same way.
 2. Add the matching ID in `src/scenarios.js`. Copy the closest existing entry and change its data. For example,
    the race can use this complete entry with the existing imports and helpers.
 
