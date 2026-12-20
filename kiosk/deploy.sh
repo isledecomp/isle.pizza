@@ -86,12 +86,12 @@ get_content_type() {
 echo "Uploading to R2 (bucket: $R2_BUCKET, prefix: ${R2_PREFIX}kiosk/)..."
 
 cd "$DIST"
-{ find . -type f ! -name index.html | sort; echo index.html; } | while read -r file; do
+{ find . -type f ! -name index.html ! -name sw.js | sort; echo sw.js; echo index.html; } | while read -r file; do
     file="${file#./}"
     key="${R2_PREFIX}kiosk/${file}"
     ct=$(get_content_type "$file")
     case "$file" in
-        index.html) cc="no-cache" ;;
+        index.html|sw.js) cc="no-cache" ;;
         *)          cc="public, max-age=31536000, immutable" ;;
     esac
     echo "  $key ($ct, $cc)"
