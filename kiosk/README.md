@@ -1,8 +1,8 @@
 # LEGO Island kiosk
 
-A standalone page for exhibitions: visitors pick a short scenario, read a splash screen that explains it, play, and
-get an outro screen before the page returns to the start. Every visit is a fresh page load, so nothing carries over
-from one visitor to the next and nothing is saved.
+Visitors pick an adventure, read the controls while the game loads, then press Start. The instructions stay on
+screen until the game takes over. The result stays up for 15 seconds before the chooser returns. Each visit loads
+a fresh game. The browser remembers the graphics choice across visits.
 
 It needs a game build from the isle-portable `kiosk` branch, which adds the kiosk extension. The main site is not
 involved: the kiosk has its own Vite config, output folder and deploy script, and only files under `/kiosk/` are
@@ -31,10 +31,16 @@ ending scene, so they don't talk over the scenario.
 - `https://isle.pizza/kiosk/` (dev: `https://dev.isle.pizza/kiosk/index.html`) shows all scenarios. There is nothing to
   configure: the only setting is the Original/Modern graphics switch at the bottom of the start screen, which matches
   the Classic and Modern presets on the main site's Configure page and is remembered by the browser.
-- Mouse, touch, Enter/Space, arrow keys and a gamepad (A or Start, d-pad, B to go back) all work on the kiosk screens.
-- On touchscreens the game uses the on-screen joystick (touch anywhere and slide). The splash screen shows touch
-  instructions instead of keys, and a short hint appears when the driving or walking starts.
-- Every outro screen ends with a QR code and a note that the whole game is free to play at isle.pizza.
+- Tap or click anywhere on a card. The chooser shows six per page in three columns in landscape and two in
+  portrait. On smaller screens it keeps the pictures, titles and durations and drops the blurbs.
+- Use the arrow keys to move between cards. Left and right wrap across pages. In Graphics, arrows change the
+  preset. Enter or Space activates the focused button. With no button focused, either key opens the highlighted
+  card, starts a ready game or plays again. On a gamepad use the d-pad, A or Start to choose, and B to go back.
+- On touchscreens the intro shows gestures. Slide up on the game and hold to move. A seven-second reminder
+  appears on the first matching phase. The goal and clock use the space above the picture when available.
+  A triangle marks the last 15 seconds. The clock and reminder clear for ending scenes.
+- Play again opens the same intro. All games returns to the chooser. The result includes a QR code for
+  isle.pizza. A load failure caught by the page shows an eight-second return countdown.
 - The game reads its settings from `kiosk.ini` in the browser's private storage for isle.pizza, so the main site's own
   settings are never used or changed.
 
@@ -57,19 +63,62 @@ isle --list-scenarios
 
 The game exits when the scenario ends, so a launcher script can show its own screens and start it again.
 
+## Editing the exhibition
+
+Edit [src/scenarios.js](src/scenarios.js). The order of the `scenarios` array sets the order of the cards.
+A seventh entry adds paging buttons automatically. To preview one intro directly, open
+`/kiosk/index.html?scenario=jetski-race` with its ID. Reloading that page returns to the chooser.
+
+| Field | Editing guide |
+| --- | --- |
+| `title`, `blurb`, `duration` | Use a short title and a sentence that fits in two lines on the card. Duration is a visitor estimate. The game supplies the actual limit. |
+| `image`, `crop`, `brick` | Import a local 4:3 WebP like the existing 640 × 480 images. Cards crop to equal windows. Optional `crop` sets the CSS object position on the card, e.g. `'50% 68%'` shows more of the bottom. Use a brick with contrasting `color` and `ink`. |
+| `intro`, `controls` | Keep the story to two short paragraphs. Reuse `drive` or `walk`, or supply actions with `keys` and optional `touch` arrays. The current guide fits up to four short actions. |
+| `phases`, `touchHintPhases`, `finale` | Match the phase IDs in the canvas events. Keep each goal to one line. List phases where sliding makes sense and list ending scenes separately. Supply `finale: []` if there are none. |
+| `result`, `timeUp` | The optional result function receives the game's result object. Return a headline, message and optional badge with a colour and label. Use `timeUp` for a custom timeout headline and message. |
+
+Check both orientations, keyboard and touch, and a short window after edits. Check the longest goal,
+the badge and QR code, idle and timeout returns, and both buttons on the result. The page uses system
+fonts and local assets. Reduced motion disables the spinner animation, screen fade and moving return bar.
+
 ## Adding a scenario
 
-1. In isle-portable, add a step function and a `Scenario` entry under `extensions/src/kiosk/` (see `towtrack.cpp` for a
-   small one) and list it in `extensions/src/kiosk/scenarios.cpp`. The step function sets the game up from the
-   Information Center, calls `Playing(phase)` whenever the visitor's goal changes, `BeginFinale(phase)` when the ending
-   scene starts and `End("completed", result)` when it is over. A scenario without a goal (like `freeroam.cpp`) just
-   calls `Playing` and lets the time limit end it; set `allowsExits` if visitors may get on and off vehicles.
-2. Here, add an entry with the same `id` to `kiosk/src/scenarios.js`: card text, brick colour, picture, intro,
-   controls (with `touch` labels for touchscreens), the phases in which touchscreens get a short "slide to move" hint
-   (`touchHintPhases`), a label for each phase and the outro for its result, or `timeUp` for one shown when the time
-   runs out. Pictures go in `kiosk/src/images/`.
+1. In isle-portable, add a step function under `extensions/src/kiosk/` (see `towtrack.cpp`), declare it in
+   `extensions/include/extensions/kiosk/scenarios.h`, add the source to `CMakeLists.txt` and register the scenario
+   in `extensions/src/kiosk/scenarios.cpp`. The step function sets the game up from the
+   Information Center. Pass the current time (`p_now`) to the phase helpers as in the existing scenarios.
+   Call `Playing` when the goal changes, `BeginFinale` when the ending scene starts and `End` with the result
+   when it is over. A scenario like `freeroam.cpp` can call `Playing` and let the time limit end it. Set
+   `allowsExits` if visitors may get on and off vehicles.
+2. Add the matching ID in `src/scenarios.js`. Copy the closest existing entry and change its data. For example,
+   the race can use this complete entry with the existing imports and helpers.
+
+```js
+{
+    id: 'jetski-race',
+    title: 'Jet ski race',
+    blurb: 'One lap around the bay, two rivals, one finish line.',
+    image: raceImage,
+    crop: '50% 68%',
+    brick: bricks.blue,
+    duration: 'About 2 minutes',
+    intro: [
+        'Your jet ski is fuelled up and waiting at the start.',
+        'Follow the buoys around the bay and try to beat the other two racers to the finish line.'
+    ],
+    controls: drive,
+    touchHintPhases: ['race'],
+    phases: { race: 'Follow the buoys', raceResult: 'Finish!' },
+    finale: ['raceResult'],
+    result: raceResult
+}
+```
 
 ## Building and deploying
+
+Use Node 20 for the page. Serve the shared game data from `/LEGO/`. The page needs cross-origin isolation
+(`Cross-Origin-Opener-Policy: same-origin` and `Cross-Origin-Embedder-Policy: require-corp`). The game script also
+runs as a worker and needs the embedder policy there too.
 
 1. Build the web game on the isle-portable `kiosk` branch and copy `isle.js` and `isle.wasm` into `kiosk/public/`
    (gitignored).
