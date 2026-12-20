@@ -62,6 +62,7 @@ export const scenarios = [
         title: 'Build a jet ski, then race it',
         blurb: 'Snap your own jet ski together, then take it out on the bay.',
         image: buildImage,
+        crop: '50% 59%',
         brick: bricks.yellow,
         duration: 'About 4 minutes',
         intro: [
@@ -85,6 +86,7 @@ export const scenarios = [
         title: 'Jet ski race',
         blurb: 'One lap around the bay, two rivals, one finish line.',
         image: raceImage,
+        crop: '50% 68%',
         brick: bricks.blue,
         duration: 'About 2 minutes',
         intro: [
