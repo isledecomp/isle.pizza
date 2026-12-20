@@ -454,7 +454,7 @@
         align-items: center;
         height: 100%;
         color: white;
-        font: bold max(18px, min(3.15vw, 2.95dvh))/1.2 var(--display-font);
+        font: bold max(18px, min(3.15dvw, 2.95dvh))/1.2 var(--display-font);
     }
 
     .hud,
@@ -469,6 +469,7 @@
 
     .hud {
         margin-top: var(--margin);
+        max-width: 92%;
         gap: .8em;
         padding: .25em;
     }
@@ -482,10 +483,12 @@
 
     .hud-phase {
         padding-inline: .6em .15em;
+        text-wrap: balance;
     }
 
     .hud-phase::before {
         content: '';
+        flex-shrink: 0;
         width: .65em;
         height: .65em;
         background: var(--brick);
@@ -494,6 +497,7 @@
     }
 
     .hud-time {
+        flex-shrink: 0;
         font-variant-numeric: tabular-nums;
         color: var(--gold);
         background: #1a3758;
@@ -544,5 +548,29 @@
         font-size: 2em;
         font-variant-numeric: tabular-nums;
         color: var(--gold);
+    }
+
+    @media (max-width: 600px), (max-height: 480px) {
+        .play { font-size: clamp(14px, 4.1dvmin, 18px); }
+        .hud { gap: .45em; }
+        .hud-phase { padding-inline: .45em 0; }
+        .hud-time { padding: .25em .5em; }
+
+        .touch-hint {
+            bottom: max(9px, var(--margin));
+            padding: .38em .75em;
+        }
+
+        .idle {
+            box-sizing: border-box;
+            flex-direction: row;
+            max-width: 91%;
+            text-align: left;
+            padding: 1em 1.2em;
+        }
+
+        .idle h2 { font-size: 1.5em; }
+        .idle p { text-wrap: balance; }
+        .idle-count { min-width: 1.25em; text-align: center; }
     }
 </style>
