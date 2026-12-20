@@ -1,6 +1,15 @@
 :root {
-    --text: #f4f4f4;
-    --text-muted: #c4c8d0;
+    font-synthesis: none;
+    --navy: #071931;
+    --gold: #ffda51;
+    --text: #ffffff;
+    --ring: max(3px, .39vmin) solid #ffffff;
+    --offset: max(3px, .42vmin);
+    --plate:
+        radial-gradient(circle at 50% 46%, #ffffff08 25%, #00143522 27% 30%, transparent 32%)
+            center / max(24px, 4vmin) max(24px, 4vmin),
+        radial-gradient(ellipse at 50% 15%, #22568c, #113864 55%, #081d39);
+    --text-muted: #d1e4fa;
     --display-font: 'Arial Rounded MT Bold', 'Arial Rounded MT', 'Trebuchet MS', Arial, Helvetica, sans-serif;
     --studs: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='40' height='14'%3E%3Crect x='9' y='0' width='22' height='18' rx='5'/%3E%3C/svg%3E");
 }
@@ -12,7 +21,7 @@ body {
     height: 100%;
     overflow: hidden;
     overscroll-behavior: none;
-    background-color: #000000;
+    background-color: var(--navy);
     font-family: Arial, Helvetica, sans-serif;
     -webkit-tap-highlight-color: transparent;
     -webkit-text-size-adjust: 100%;
@@ -22,10 +31,29 @@ body {
 }
 
 button {
+    appearance: none;
+    border: 0;
+    padding: 0;
+    font: inherit;
+    cursor: pointer;
+    touch-action: manipulation;
     -webkit-tap-highlight-color: transparent;
 }
 
 button:focus-visible {
-    outline: 3px solid #ffffff;
-    outline-offset: 3px;
+    outline: var(--ring);
+    outline-offset: var(--offset);
+}
+
+button:active {
+    filter: brightness(.92);
+}
+
+.screen {
+    position: absolute;
+    inset: 0;
+    box-sizing: border-box;
+    pointer-events: auto;
+    background: var(--plate);
+    color: var(--text);
 }
