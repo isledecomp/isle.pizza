@@ -15,6 +15,7 @@ const sharedFiles = {
             const pathname = decodeURIComponent(new URL(req.url, 'http://localhost').pathname).replace(/\/{2,}/g, '/');
             if (pathname === '/kiosk/isle.js' && existsSync(join(kioskDir, 'public/isle.js'))) {
                 res.setHeader('Content-Type', 'text/javascript');
+                res.setHeader('Cross-Origin-Embedder-Policy', 'require-corp');
                 res.end(kioskGameScript(readFileSync(join(kioskDir, 'public/isle.js'), 'utf8')));
                 return;
             }
