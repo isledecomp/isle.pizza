@@ -17,8 +17,11 @@
     let cards;
 
     function chooseMode(id) {
-        setMode(id);
-        mode = getMode();
+        if (setMode(id)) {
+            mode = getMode();
+        } else {
+            storage = false;
+        }
     }
 
     function changePage(step) {

@@ -14,7 +14,5 @@ export function logVisit(entry) {
         const log = readLog();
         log.push({ at: new Date().toISOString(), ...entry });
         localStorage.setItem(LOG_KEY, JSON.stringify(log.slice(-LOG_SIZE)));
-    } catch {
-        return;
-    }
+    } catch {}
 }

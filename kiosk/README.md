@@ -45,11 +45,14 @@ ending scene, so they don't talk over the scenario.
   settings are never used or changed. If the browser refuses private storage (some private or locked-down profiles),
   the Graphics switch is hidden and the game runs with its original settings.
 - The page looks after itself. A chosen intro that nobody touches for a minute returns to the chooser. If the game
-  stops responding (no ending 20 seconds after the clock or an idle countdown runs out, a setup that takes over 90
-  seconds, an ending scene longer than two minutes) the page shows its error screen and reloads. If the page's own
-  script fails to load, `index.html` reloads the chooser after 20 seconds.
-- Each finished visit and each failure is noted in the browser's local storage under `kiosk-log` (the last 100,
-  with time, scenario, how it ended, the phase and how long it was played). To read it, open the browser console on
+  stops responding (a download with no progress for two minutes or over five minutes in total, no ending 20 seconds
+  after the clock or an idle countdown runs out, a setup that takes over 90 seconds, an ending scene longer than two
+  minutes) the page stops the game, shows its error screen and reloads. If the page's own files fail to load,
+  `index.html` reloads after a few seconds. If they are only slow, it waits 30 seconds and a little longer on each
+  try.
+- Each finished visit, each failure and each intro left untouched (`walkedAway`) is noted in the browser's local
+  storage under `kiosk-log` (the last 100, with time, scenario, how it ended, the phase, time on the page and time
+  played). To read it, open the browser console on
   the kiosk page and run `JSON.parse(localStorage['kiosk-log'])`.
 
 ## Running it on a kiosk machine

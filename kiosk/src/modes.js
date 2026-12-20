@@ -41,12 +41,21 @@ export const modes = [
 ];
 
 export function getMode() {
-    const stored = localStorage.getItem(STORAGE_KEY);
-    return modes.find((mode) => mode.id === stored) || modes[0];
+    try {
+        const stored = localStorage.getItem(STORAGE_KEY);
+        return modes.find((mode) => mode.id === stored) || modes[0];
+    } catch {
+        return modes[0];
+    }
 }
 
 export function setMode(id) {
-    localStorage.setItem(STORAGE_KEY, id);
+    try {
+        localStorage.setItem(STORAGE_KEY, id);
+        return true;
+    } catch {
+        return false;
+    }
 }
 
 function iniText(mode) {
@@ -97,8 +106,15 @@ const writerSource = `
 `;
 
 export function writeConfig(mode) {
-    const url = URL.createObjectURL(new Blob([writerSource], { type: 'text/javascript' }));
-    const worker = new Worker(url);
+    let url;
+    let worker;
+    try {
+        url = URL.createObjectURL(new Blob([writerSource], { type: 'text/javascript' }));
+        worker = new Worker(url);
+    } catch (error) {
+        console.warn('[Kiosk] Could not write ' + CONFIG_FILE + ': ' + error);
+        return Promise.resolve(false);
+    }
 
     return new Promise((resolve) => {
         const finish = (result) => {
