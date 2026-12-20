@@ -72,6 +72,7 @@ export function getFields() {
             { name: 'Haptic', kind: 'checkbox', initial: true },
             { name: 'WASD', kind: 'checkbox', initial: false },
             { name: 'Active in Background', kind: 'checkbox', initial: false },
+            { name: 'System Cursors', kind: 'checkbox', initial: false },
             { name: 'Music', kind: 'checkbox', initial: true },
             { name: '3DSound', kind: 'checkbox', initial: true }
         ].filter(Boolean);

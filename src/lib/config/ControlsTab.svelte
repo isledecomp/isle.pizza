@@ -48,6 +48,10 @@
                             <label><input type="checkbox" id="check-active-in-bg" name="Active in Background" bind:checked={$settings['Active in Background']} disabled={opfsDisabled}><span class="toggle-slider"></span><span class="toggle-label">Active in background</span></label>
                             <span class="tooltip-trigger">?<span class="tooltip-content">Keeps the game running even when it's in the background.</span></span>
                         </div>
+                        <div class="toggle-switch">
+                            <label><input type="checkbox" id="check-system-cursors" name="System Cursors" bind:checked={$settings['System Cursors']} disabled={opfsDisabled}><span class="toggle-slider"></span><span class="toggle-label">Use system cursors</span></label>
+                            <span class="tooltip-trigger">?<span class="tooltip-content">Uses your system's own mouse pointer instead of the game's original arrow and hourglass cursors.</span></span>
+                        </div>
                     </div>
                 </div>
             </div>
