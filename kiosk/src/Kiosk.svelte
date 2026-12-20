@@ -5,13 +5,14 @@
     import Home from './Home.svelte';
     import Ending from './Ending.svelte';
     import { findScenario, outro } from './scenarios.js';
-    import { bootGame, startGame } from './game.js';
+    import { bootGame, startGame, stopGame } from './game.js';
     import { logVisit } from './log.js';
 
     const OUTRO_SECONDS = 15;
     const TOUCH_HINT_MS = 7000;
     const ERROR_SECONDS = 8;
     const LOAD_TIMEOUT = 120000;
+    const LOAD_LIMIT = 300000;
     const SETUP_TIMEOUT = 90000;
     const TIMER_WARNING = 15000;
     const INTRO_IDLE = 60000;
@@ -19,8 +20,13 @@
     const FINALE_TIMEOUT = 120000;
 
     const NEXT_KEY = 'kiosk-next';
-    const requested = sessionStorage.getItem(NEXT_KEY) || new URLSearchParams(window.location.search).get('scenario');
-    sessionStorage.removeItem(NEXT_KEY);
+    const pageAt = Date.now();
+    let next = null;
+    try {
+        next = sessionStorage.getItem(NEXT_KEY);
+        sessionStorage.removeItem(NEXT_KEY);
+    } catch {}
+    const requested = next || new URLSearchParams(window.location.search).get('scenario');
     if (window.location.search) {
         history.replaceState(null, '', window.location.pathname);
     }
@@ -44,6 +50,7 @@
     let readyAt = 0;
     let startedAt = 0;
     let inputAt = 0;
+    let progressAt = 0;
     let finale = $state(false);
     let now = $state(Date.now());
     let home = $state();
@@ -68,13 +75,21 @@
             return;
         }
         leaving = true;
+        let target = window.location.pathname;
         if (scenarioId) {
-            sessionStorage.setItem(NEXT_KEY, scenarioId);
+            try {
+                sessionStorage.setItem(NEXT_KEY, scenarioId);
+            } catch {
+                target += '?scenario=' + encodeURIComponent(scenarioId);
+            }
         }
-        window.location.replace(window.location.pathname);
+        window.location.replace(target);
     }
 
     function resumeAudio() {
+        if (screen === 'error' || leaving) {
+            return;
+        }
         const context = window.Module?.SDL3?.audioContext;
         if (context && context.state !== 'running') {
             context.resume();
@@ -97,9 +112,17 @@
             return;
         }
         console.warn('[Kiosk] ' + reason);
-        logVisit({ scenario: scenario?.id, reason: 'error', phase, detail: reason });
         screen = 'error';
         errorAt = Date.now();
+        stopGame();
+        logVisit({
+            scenario: scenario?.id,
+            reason: 'error',
+            phase,
+            detail: reason,
+            pageMs: Date.now() - pageAt,
+            playedMs: playingAt ? Date.now() - playingAt : 0
+        });
     }
 
     function handleEvent(event) {
@@ -151,6 +174,7 @@
                     scenario: scenario.id,
                     reason: event.reason,
                     phase,
+                    pageMs: Date.now() - pageAt,
                     playedMs: event.playedMs,
                     result: event.result
                 });
@@ -163,6 +187,7 @@
     }
 
     function handleProgress(progress) {
+        progressAt = Date.now();
         if (progress.name === 'HD Textures') {
             texturesLoaded = progress.progress;
         }
@@ -212,9 +237,23 @@
     }
 
     let pads = new Map();
+    let gamepads = true;
+
+    function connectedGamepads() {
+        if (!gamepads) {
+            return [];
+        }
+        try {
+            return navigator.getGamepads?.() || [];
+        } catch (error) {
+            console.warn('[Kiosk] Controllers are unavailable: ' + error);
+            gamepads = false;
+            return [];
+        }
+    }
 
     function pollGamepads() {
-        for (const pad of navigator.getGamepads?.() || []) {
+        for (const pad of connectedGamepads()) {
             if (!pad) {
                 continue;
             }
@@ -224,6 +263,14 @@
             const vertical = pad.axes[1] || 0;
             pads.set(pad.index, { buttons: pressed, axis, vertical });
             const down = (index) => pressed[index] && !previous.buttons[index];
+            const pushed = (value, before) => Math.abs(value) > 0.6 && Math.abs(before) <= 0.6;
+            if (
+                pressed.some((value, index) => value && !previous.buttons[index]) ||
+                pushed(axis, previous.axis) ||
+                pushed(vertical, previous.vertical)
+            ) {
+                noteInput();
+            }
 
             if (screen === 'home' && (down(15) || (axis > 0.6 && previous.axis <= 0.6))) {
                 home.move('ArrowRight');
@@ -263,12 +310,16 @@
 
         let frame = 0;
         const loop = () => {
+            frame = requestAnimationFrame(loop);
             now = Date.now();
             pollGamepads();
 
-            if (screen === 'intro' && !ready && now - bootedAt > LOAD_TIMEOUT) {
+            if (screen === 'intro' && !ready && now - Math.max(bootedAt, progressAt) > LOAD_TIMEOUT) {
                 fail('The game did not finish loading');
-            } else if (screen === 'intro' && ready && now - Math.max(readyAt, inputAt) > INTRO_IDLE) {
+            } else if (screen === 'intro' && !ready && now - bootedAt > LOAD_LIMIT) {
+                fail('The game took too long to load');
+            } else if (screen === 'intro' && ready && !leaving && now - Math.max(readyAt, inputAt) > INTRO_IDLE) {
+                logVisit({ scenario: scenario.id, reason: 'walkedAway', phase: 'intro', pageMs: now - pageAt });
                 navigate(null);
             } else if (screen === 'starting' && now - startedAt > SETUP_TIMEOUT) {
                 fail('The scenario did not start');
@@ -288,8 +339,6 @@
             } else if (screen === 'error' && now - errorAt > ERROR_SECONDS * 1000) {
                 navigate(null);
             }
-
-            frame = requestAnimationFrame(loop);
         };
         frame = requestAnimationFrame(loop);
 

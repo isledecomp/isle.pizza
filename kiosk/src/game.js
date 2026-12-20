@@ -1,5 +1,7 @@
 import { CONFIG_PATH, getMode, writeConfig } from './modes.js';
 
+const UNSAVED_CONFIG_PATH = '/config/kiosk-unsaved.ini';
+
 const optionFlags = {
     timeLimit: '--time-limit',
     idleTimeout: '--idle-timeout',
@@ -22,12 +24,14 @@ export async function bootGame(canvas, scenario, { onEvent, onProgress, onError 
     canvas.addEventListener('kiosk', (event) => onEvent(event.detail));
     canvas.addEventListener('extensionProgress', (event) => onProgress(event.detail));
 
+    let config = CONFIG_PATH;
     if (!(await writeConfig(getMode())) && !(await writeConfig(getMode()))) {
         console.warn('[Kiosk] Playing with the game defaults; the graphics setting could not be saved');
+        config = UNSAVED_CONFIG_PATH;
     }
 
     window.Module = {
-        arguments: ['--ini', CONFIG_PATH, ...scenarioArguments(scenario), '--wait-for-start'],
+        arguments: ['--ini', config, ...scenarioArguments(scenario), '--wait-for-start'],
         canvas,
         print: (...text) => console.log(...text),
         printErr: (...text) => console.info(...text),
@@ -60,4 +64,13 @@ export async function bootGame(canvas, scenario, { onEvent, onProgress, onError 
 
 export function startGame() {
     window.Module?._Kiosk_Start?.();
+}
+
+export function stopGame() {
+    try {
+        window.Module?.SDL3?.audioContext?.suspend();
+        window.Module?._Kiosk_Abort?.();
+    } catch (error) {
+        console.warn('[Kiosk] Could not stop the game: ' + error);
+    }
 }

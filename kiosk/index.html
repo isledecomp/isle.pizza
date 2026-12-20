@@ -13,12 +13,32 @@
         #kiosk-boot { position: fixed; inset: 0; display: grid; place-items: center; color: #9fb3c8; font: 600 1.4rem system-ui, sans-serif; }
     </style>
     <script>
-        window.kioskBootRetry = setTimeout(function () {
+        (function () {
+            var attempt = 0;
             try {
-                sessionStorage.removeItem('kiosk-next');
+                attempt = Number(sessionStorage.getItem('kiosk-boot')) || 0;
+                sessionStorage.setItem('kiosk-boot', String(attempt + 1));
             } catch (error) {}
-            window.location.replace(window.location.pathname);
-        }, 20000);
+
+            function retry(delay) {
+                clearTimeout(window.kioskBootRetry);
+                window.kioskBootRetry = setTimeout(function () {
+                    try {
+                        sessionStorage.removeItem('kiosk-next');
+                    } catch (error) {}
+                    window.location.replace(window.location.pathname);
+                }, delay);
+            }
+
+            retry(Math.min(30000 * (attempt + 1), 180000));
+            window.addEventListener('error', function (event) {
+                var target = event.target;
+                if (target && target.parentNode === document.head && /^(SCRIPT|LINK)$/.test(target.tagName)) {
+                    window.kioskBootFailed = true;
+                    retry(Math.min(5000 * (attempt + 1), 60000));
+                }
+            }, true);
+        })();
     </script>
 </head>
 
