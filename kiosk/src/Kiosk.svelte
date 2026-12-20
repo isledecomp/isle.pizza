@@ -166,19 +166,17 @@
         if (event.defaultPrevented || event.altKey || event.metaKey || event.ctrlKey) {
             return;
         }
+        const activate = event.key === 'Enter' || event.key === ' ';
+        if (activate && event.repeat && screen !== 'playing' && screen !== 'starting') {
+            event.preventDefault();
+            return;
+        }
+        if (event.target.closest?.('button, input, select, textarea, a, [contenteditable]')) {
+            return;
+        }
         if (event.key === 'Escape') {
             back();
-        } else if (event.key === 'Enter' || event.key === ' ') {
-            if (screen === 'playing' || screen === 'starting') {
-                return;
-            }
-            if (event.repeat) {
-                event.preventDefault();
-                return;
-            }
-            if (event.target.closest?.('button, input, select, textarea, a, [contenteditable]')) {
-                return;
-            }
+        } else if (activate && screen !== 'playing' && screen !== 'starting') {
             confirm();
         } else {
             return;
