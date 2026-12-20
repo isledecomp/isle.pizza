@@ -78,6 +78,7 @@ export const scenarios = [
             race: 'Follow the buoys',
             raceResult: 'Finish!'
         },
+        scenes: { toRace: raceImage },
         finale: ['raceResult'],
         result: raceResult
     },
