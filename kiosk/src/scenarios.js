@@ -75,7 +75,7 @@ export const scenarios = [
             build: 'Build your jet ski',
             buildAssist: 'Let’s finish it together',
             toRace: 'Off to the race!',
-            race: 'Race!',
+            race: 'Follow the buoys',
             raceResult: 'Finish!'
         },
         finale: ['raceResult'],
@@ -96,7 +96,7 @@ export const scenarios = [
         controls: drive,
         touchHintPhases: ['race'],
         phases: {
-            race: 'Race!',
+            race: 'Follow the buoys',
             raceResult: 'Finish!'
         },
         finale: ['raceResult'],
@@ -116,7 +116,7 @@ export const scenarios = [
         controls: drive,
         touchHintPhases: ['delivery'],
         phases: {
-            pizzeria: 'Pick up the pizza',
+            pizzeria: 'Listen to Papa',
             delivery: 'Take the pizza to the jail',
             brickster: 'Uh oh…'
         },
@@ -188,7 +188,7 @@ export const scenarios = [
         controls: walk,
         touchHintPhases: ['explore'],
         phases: {
-            welcome: 'Off to the pizzeria',
+            welcome: 'Listen to Infoman',
             explore: 'Explore the island'
         },
         finale: [],

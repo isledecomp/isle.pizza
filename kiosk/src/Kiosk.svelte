@@ -1,5 +1,6 @@
 <script>
     import { onMount } from 'svelte';
+    import Icon from './Icon.svelte';
     import Intro from './Intro.svelte';
     import Home from './Home.svelte';
     import qrImage from './images/isle-pizza-qr.svg';
@@ -23,6 +24,7 @@
     let leaving = false;
 
     let canvas = $state();
+    let gameRect = $state();
     let screen = $state(scenario ? 'intro' : 'home');
     let ready = $state(false);
     let texturesLoaded = $state(-1);
@@ -36,7 +38,7 @@
     let hintAt = $state(0);
     let errorAt = $state(0);
     let now = $state(Date.now());
-    let home;
+    let home = $state();
     const touch = window.matchMedia('(pointer: coarse)').matches;
 
     let finale = $derived(!!scenario && scenario.finale.includes(phase));
@@ -44,6 +46,7 @@
     let remaining = $derived(
         timeLimit > 0 && playingAt ? Math.max(0, timeLimit * 1000 - ((finale ? finaleAt : now) - playingAt)) : 0
     );
+    let warning = $derived(remaining > 0 && remaining <= TIMER_WARNING);
     let idleLeft = $derived(idleDeadline ? Math.max(0, Math.ceil((idleDeadline - now) / 1000)) : 0);
     let outroLeft = $derived(outroAt ? Math.max(0, OUTRO_SECONDS * 1000 - (now - outroAt)) : 0);
 
@@ -51,10 +54,6 @@
         if (touch && !hintAt && scenario.touchHintPhases?.includes(phaseId)) {
             hintAt = Date.now();
         }
-    }
-
-    function brickStyle(item) {
-        return `--brick: ${item.brick.color}; --ink: ${item.brick.ink};`;
     }
 
     function navigate(scenarioId) {
@@ -260,35 +259,53 @@
 
 <svelte:window onkeydown={onKeydown} />
 
-<canvas id="canvas" bind:this={canvas} tabindex="-1" oncontextmenu={(event) => event.preventDefault()}></canvas>
+<canvas
+    id="canvas"
+    bind:this={canvas}
+    bind:contentRect={gameRect}
+    aria-label={scenario?.title}
+    tabindex="-1"
+    oncontextmenu={(event) => event.preventDefault()}
+></canvas>
 
-<div class="layer" style={scenario ? brickStyle(scenario) : ''}>
+<div class="layer" style:--brick={scenario?.brick.color} style:--ink={scenario?.brick.ink}>
+    <div class="announcement" role="status">
+        {#if screen === 'playing' && !finale}
+            {phaseText}
+        {:else if screen === 'outro'}
+            {ending.headline} {ending.message}
+        {/if}
+    </div>
     {#if screen === 'home'}
         <Home bind:this={home} {navigate} {touch} />
     {:else if screen === 'intro' || screen === 'starting'}
         <Intro {scenario} {touch} {ready} {texturesLoaded} {start} {back} starting={screen === 'starting'} />
     {:else if screen === 'playing'}
-        {#if !finale && (phaseText || remaining)}
-            <div class="hud" class:warning={remaining > 0 && remaining <= TIMER_WARNING}>
-                <span class="hud-dot"></span>
-                {#if phaseText}
-                    <span class="hud-phase">{phaseText}</span>
-                {/if}
-                {#if remaining}
-                    <span class="hud-time">{formatTime(remaining)}</span>
-                {/if}
-            </div>
-        {/if}
-        {#if hintAt && now - hintAt < TOUCH_HINT_MS}
-            <div class="touch-hint">Put a finger anywhere and slide it to move</div>
-        {/if}
-        {#if idleLeft > 0}
-            <div class="idle">
-                <h2>Still there?</h2>
-                <p>Press any key or touch the screen to keep playing.</p>
-                <span class="idle-count">{idleLeft}</span>
-            </div>
-        {/if}
+        <div class="play" style:--inset={`${gameRect?.y || 0}px`}>
+            {#if !finale && (phaseText || remaining)}
+                <div class="hud" class:warning>
+                    {#if phaseText}
+                        <span class="hud-phase">{phaseText}</span>
+                    {/if}
+                    {#if remaining}
+                        <span class="hud-time" role="timer" aria-label="Time left">
+                            <Icon name={warning ? 'warning' : 'clock'} />{formatTime(remaining)}
+                        </span>
+                    {/if}
+                </div>
+            {/if}
+            {#if idleLeft > 0}
+                <div class="idle">
+                    <div role="alert">
+                        <h2>Still there?</h2>
+                        <p>{touch ? 'Tap the game' : 'Press an arrow key'} to keep playing.</p>
+                    </div>
+                    <span class="idle-count" role="timer">{idleLeft}</span>
+                </div>
+            {:else if !finale && hintAt && now - hintAt < TOUCH_HINT_MS && scenario.touchHintPhases?.includes(phase)}
+                <div class="touch-hint"><Icon name="slide" />Slide up and hold to move</div>
+            {/if}
+        </div>
     {:else if screen === 'outro'}
         <main class="screen centered">
             <img class="backdrop" src={scenario.image} alt="" />
@@ -333,7 +350,7 @@
         top: 0;
         left: 0;
         display: block;
-        background-color: #000000;
+        background: linear-gradient(#05172b9e, #05172b9e), var(--plate) !important;
         outline: none;
         touch-action: none;
         user-select: none;
@@ -349,9 +366,7 @@
         pointer-events: none;
     }
 
-    h1,
-    h2,
-    .hud {
+    h1 {
         font-family: var(--display-font);
     }
 
@@ -509,99 +524,110 @@
         transform-origin: left;
     }
 
-    .touch-hint {
+    .announcement {
         position: absolute;
-        bottom: 9vh;
-        left: 50%;
-        padding: 0.6em 1.3em;
-        border-radius: 999px;
-        background: rgba(0, 0, 0, 0.7);
-        border: 2px solid rgba(255, 255, 255, 0.18);
-        color: var(--text);
-        font-size: clamp(1rem, 1.6vw, 1.5rem);
-        white-space: nowrap;
-        pointer-events: none;
-        transform: translateX(-50%);
-        animation: touch-hint 7s ease forwards;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
     }
 
-    @keyframes touch-hint {
-        0% {
-            opacity: 0;
-        }
-        8%,
-        85% {
-            opacity: 1;
-        }
-        100% {
-            opacity: 0;
-        }
+    .play {
+        --margin: max(1.8dvh, calc(var(--inset) / 2 - 1.25em));
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        height: 100%;
+        color: white;
+        font: bold max(18px, min(3.15vw, 2.95dvh))/1.2 var(--display-font);
+    }
+
+    .hud,
+    .idle,
+    .touch-hint {
+        display: flex;
+        align-items: center;
+        background: var(--navy);
+        border-radius: 2em;
+        box-shadow: 0 0 0 max(1px, .06em) #ffffff80, 0 .16em .5em #03112455;
     }
 
     .hud {
-        position: absolute;
-        top: 2vh;
-        left: 50%;
-        transform: translateX(-50%);
-        display: flex;
-        align-items: center;
-        gap: 0.8em;
-        padding: 0.45em 1.2em 0.45em 0.9em;
-        border-radius: 999px;
-        background: rgba(0, 0, 0, 0.7);
-        border: 2px solid rgba(255, 255, 255, 0.18);
-        color: #ffffff;
-        font-size: clamp(1rem, 1.6vw, 1.7rem);
-        white-space: nowrap;
+        margin-top: var(--margin);
+        gap: .8em;
+        padding: .25em;
     }
 
-    .hud-dot {
-        width: 0.75em;
-        height: 0.75em;
-        border-radius: 50%;
+    .hud-phase,
+    .hud-time {
+        display: flex;
+        align-items: center;
+        gap: .42em;
+    }
+
+    .hud-phase {
+        padding-inline: .6em .15em;
+    }
+
+    .hud-phase::before {
+        content: '';
+        width: .65em;
+        height: .65em;
         background: var(--brick);
+        border-radius: 50%;
+        box-shadow: 0 0 0 .06em #ffffff77;
     }
 
     .hud-time {
         font-variant-numeric: tabular-nums;
-        color: #ffd23f;
+        color: var(--gold);
+        background: #1a3758;
+        padding: .29em .65em;
+        border-radius: 1em;
     }
 
-    .hud.warning .hud-time {
-        color: #ff5a4e;
+    .warning .hud-time {
+        background: var(--gold);
+        color: var(--navy);
+    }
+
+    .touch-hint {
+        position: absolute;
+        bottom: max(3dvh, var(--margin));
+        gap: .55em;
+        padding: .56em 1em;
+    }
+
+    .touch-hint :global(svg) {
+        color: var(--gold);
+        font-size: 1.3em;
     }
 
     .idle {
         position: absolute;
         top: 50%;
-        left: 50%;
-        transform: translate(-50%, -50%);
-        display: flex;
+        transform: translateY(-50%);
         flex-direction: column;
-        align-items: center;
-        gap: 1vh;
-        padding: 3vh 4vw;
-        border-radius: 24px;
-        background: rgba(0, 0, 0, 0.85);
-        border: 3px solid var(--brick);
-        color: #ffffff;
+        gap: .85em;
+        padding: 1.2em 2em;
+        border-radius: 1em;
         text-align: center;
     }
 
     .idle h2 {
         margin: 0;
-        font-size: clamp(1.8rem, 3.5vw, 3.5rem);
+        font-size: 1.8em;
     }
 
     .idle p {
-        margin: 0;
-        font-size: clamp(1rem, 1.6vw, 1.6rem);
+        margin: .45em 0 0;
+        font-family: Arial, sans-serif;
+        font-weight: normal;
     }
 
     .idle-count {
-        font-family: var(--display-font);
-        font-size: clamp(2.4rem, 5vw, 5rem);
+        font-size: 2em;
         font-variant-numeric: tabular-nums;
+        color: var(--gold);
     }
-
 </style>
