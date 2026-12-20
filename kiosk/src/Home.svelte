@@ -8,7 +8,7 @@
     let { navigate, touch } = $props();
     const pageSize = 6;
     const pages = Math.ceil(scenarios.length / pageSize);
-    let mode = $state.raw(getMode());
+    let mode = $state(getMode());
     let selected = $state(0);
     let page = $derived(Math.floor(selected / pageSize));
     let choices = $derived(scenarios.slice(page * pageSize, (page + 1) * pageSize));
@@ -26,7 +26,7 @@
     export async function move(direction) {
         const step = direction === 'ArrowRight' || direction === 'ArrowDown' ? 1 : -1;
         if (direction === 'ArrowUp' || direction === 'ArrowDown') {
-            const columns = getComputedStyle(cards).gridTemplateColumns.split(' ').length;
+            const columns = Number(getComputedStyle(cards).getPropertyValue('--columns'));
             const index = selected % pageSize;
             const rows = Math.ceil(choices.length / columns);
             const row = (Math.floor(index / columns) + step + rows) % rows;
@@ -46,13 +46,14 @@
         if (!event.key.startsWith('Arrow') || event.altKey || event.metaKey || event.ctrlKey) {
             return;
         }
-        const radio = event.target.closest?.('[role="radio"]');
+        const radio = event.target.closest?.('.toggle button');
         if (radio) {
             const step = event.key === 'ArrowRight' || event.key === 'ArrowDown' ? 1 : -1;
-            const index = (modes.indexOf(mode) + step + modes.length) % modes.length;
+            const buttons = [...radio.parentElement.children];
+            const index = (buttons.indexOf(radio) + step + modes.length) % modes.length;
             chooseMode(modes[index].id);
-            radio.parentElement.children[index].focus();
-        } else if (cards.contains(event.target) || event.target === document.body) {
+            buttons[index].focus();
+        } else if (event.target === document.body || event.target.closest?.('.card')) {
             move(event.key);
         } else {
             return;
@@ -409,6 +410,7 @@
     @media (max-width: 900px) and (aspect-ratio > 1/1), (max-height: 460px) {
         .card-title { font-size: 1.15em; }
         .card-time { font-size: 12px; padding: .25em .5em; }
+        .card-time :global(svg) { display: none; }
     }
 
     @media (max-height: 530px) {
