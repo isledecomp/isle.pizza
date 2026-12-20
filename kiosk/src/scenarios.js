@@ -27,9 +27,9 @@ const walk = [
 ];
 
 const medals = {
-    1: { color: '#ffd23f', label: '1st place', headline: 'You won!', message: 'First across the line. What a driver!' },
-    2: { color: '#c8ccd2', label: '2nd place', headline: 'So close!', message: 'Second place in a great race.' },
-    3: { color: '#d08a4b', label: '3rd place', headline: 'You made it!', message: 'Third place, and a lap to be proud of.' }
+    1: { color: bricks.red.color, label: '1st place', headline: 'You won!', message: 'First across the line. What a driver!' },
+    2: { color: bricks.blue.color, label: '2nd place', headline: 'So close!', message: 'Second place in a great race.' },
+    3: { color: bricks.yellow.color, label: '3rd place', headline: 'You made it!', message: 'Third place, and a lap to be proud of.' }
 };
 
 function raceResult(result) {
@@ -60,14 +60,14 @@ export const scenarios = [
     {
         id: 'jetski-build-race',
         title: 'Build a jet ski, then race it',
-        blurb: 'Snap your own jet ski together, then take it out on the bay.',
+        blurb: 'Snap your own jet ski together, then race it on the water.',
         image: buildImage,
         crop: '50% 59%',
         brick: bricks.yellow,
         duration: 'About 4 minutes',
         intro: [
             'First, build your jet ski. Drag each piece from the shelf onto the model and it clicks into place.',
-            'Once it’s finished, you’re off to the starting line for a lap around the bay against two other racers.'
+            'Once it’s finished, you’re off to the starting line for one lap against two other racers.'
         ],
         controls: [{ keys: ['Drag'], touch: ['Drag'], action: 'Build with the pieces' }, ...drive],
         touchHintPhases: ['race'],
@@ -85,14 +85,14 @@ export const scenarios = [
     {
         id: 'jetski-race',
         title: 'Jet ski race',
-        blurb: 'One lap around the bay, two rivals, one finish line.',
+        blurb: 'One lap, two rivals, one finish line.',
         image: raceImage,
         crop: '50% 68%',
         brick: bricks.blue,
         duration: 'About 2 minutes',
         intro: [
             'Your jet ski is fuelled up and waiting at the start.',
-            'Follow the buoys around the bay and try to beat the other two racers to the finish line.'
+            'Follow the buoys and try to beat the other two racers to the finish line.'
         ],
         controls: drive,
         touchHintPhases: ['race'],
@@ -106,18 +106,18 @@ export const scenarios = [
     {
         id: 'pizza-brickster',
         title: 'Pizza for the Brickster',
-        blurb: 'Papa Brickolini has a fresh pizza for the prisoner in the jail.',
+        blurb: 'Papa Brickolini just got a pizza order from the jail.',
         image: pizzaImage,
         brick: bricks.red,
         duration: 'About 3 minutes',
         intro: [
-            'You’re Pepper Roni, the fastest skater on the island. Papa Brickolini has a pizza for the prisoner in the jail.',
-            'Hop on your skateboard and ride it over to the police station. What could possibly go wrong?'
+            'You’re Pepper Roni, and you deliver Papa Brickolini’s pizzas on your skateboard. The jail just phoned in an order.',
+            'Ride the pizza over to the jail. What could possibly go wrong?'
         ],
         controls: drive,
         touchHintPhases: ['delivery'],
         phases: {
-            pizzeria: 'Listen to Papa',
+            pizzeria: 'Listen to Mama and Papa',
             delivery: 'Take the pizza to the jail',
             brickster: 'Uh oh…'
         },
@@ -126,7 +126,7 @@ export const scenarios = [
             result.delivered
                 ? {
                       headline: 'Pizza delivered!',
-                      message: 'But the Brickster used the chance to escape from jail! Catching him is a whole other adventure.'
+                      message: 'But the Brickster used its fumes to open the lock and escape! Catching him is a whole other adventure.'
                   }
                 : null
     },
@@ -139,13 +139,13 @@ export const scenarios = [
         brick: bricks.green,
         duration: 'About 6 minutes',
         intro: [
-            'The doctor needs your help: someone is waiting at the police station, and someone else at the pizzeria.',
+            'The doctor needs your help: someone needs a lift at the police station, and someone else at the pizzeria.',
             'Drive the ambulance to both, let the paramedics load them up, then race everyone back to the hospital. The quicker you are, the better your score.'
         ],
         controls: drive,
         touchHintPhases: ['patients'],
         phases: {
-            doctor: 'Listen to the doctor',
+            doctor: 'Listen to the paramedics',
             patients: 'Pick up both patients',
             pickup: 'The paramedics are on it',
             lastPatient: 'One more patient to go',
@@ -158,18 +158,18 @@ export const scenarios = [
     {
         id: 'tow-truck',
         title: 'Tow truck rescue',
-        blurb: 'A race car has broken down somewhere on the island.',
+        blurb: 'A race car is stuck on the racetrack and needs a tow.',
         image: towTruckImage,
         brick: bricks.orange,
         duration: 'About 3 minutes',
         intro: [
-            'A race car has broken down out on the island, and you’ve got the tow truck.',
-            'Find the car, hook it up, and tow it back to the garage as fast as you can.'
+            'A red race car is stuck on the racetrack, and the race can’t finish until it’s moved.',
+            'Drive the tow truck to the track. The mechanics hook the car up, then you tow it back to the garage as fast as you can.'
         ],
         controls: drive,
         touchHintPhases: ['findCar'],
         phases: {
-            findCar: 'Find the broken-down race car',
+            findCar: 'Drive to the racetrack',
             towBack: 'Tow it back to the garage',
             towDone: 'Well done!'
         },
@@ -184,13 +184,13 @@ export const scenarios = [
         brick: bricks.lime,
         duration: '3 minutes',
         intro: [
-            'You’re Pepper Roni. Infoman sends you off to the pizzeria, and from there the whole island is yours.',
+            'You’re Pepper Roni, starting outside the pizzeria. After a quick hello from the Infomaniac, the whole island is yours.',
             'Wander around, look inside the buildings, or hop on a vehicle and go for a ride.'
         ],
         controls: walk,
         touchHintPhases: ['explore'],
         phases: {
-            welcome: 'Listen to Infoman',
+            welcome: 'Listen to the Infomaniac',
             explore: 'Explore the island'
         },
         finale: [],

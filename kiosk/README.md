@@ -16,8 +16,8 @@ uploaded.
 | `jetski-race` | Race a ready-made jet ski (1 lap). | 180 s |
 | `pizza-brickster` | Pepper takes Papa Brickolini's pizza to the jail; ends with the Brickster's escape. The helicopter counts as built. | 240 s |
 | `ambulance` | The doctor's mission: pick up the patients at the police station and the pizzeria, then drive back to the hospital. Each pickup finishes on its own a few seconds after the paramedics arrive. | 360 s |
-| `tow-truck` | Nubby's mission: find the broken-down race car, hook it up and tow it back to the garage. | 240 s |
-| `free-roam` | Starts like dropping Pepper on the pizzeria on the Information Center map: her scene with Infoman plays and she arrives at the pizzeria. From there she can go anywhere, including the buildings, races and vehicles, until the time runs out. | 180 s |
+| `tow-truck` | Nubby's mission: drive to the racetrack, where the mechanics hook up the stuck race car, then tow it back to the garage. | 240 s |
+| `free-roam` | Starts like dropping Pepper on the pizzeria on the Information Center map: his scene with the Infomaniac plays and he arrives at the pizzeria. From there he can go anywhere, including the buildings, races and vehicles, until the time runs out. | 180 s |
 
 A session ends when the scenario is finished, the time limit runs out, or nobody has touched the controls for 60 s
 (a "Still there?" warning appears 10 s before). The time limit stops counting once the ending scene starts. Info
@@ -122,14 +122,14 @@ fonts and local assets. Reduced motion disables the spinner animation, screen fa
 {
     id: 'jetski-race',
     title: 'Jet ski race',
-    blurb: 'One lap around the bay, two rivals, one finish line.',
+    blurb: 'One lap, two rivals, one finish line.',
     image: raceImage,
     crop: '50% 68%',
     brick: bricks.blue,
     duration: 'About 2 minutes',
     intro: [
         'Your jet ski is fuelled up and waiting at the start.',
-        'Follow the buoys around the bay and try to beat the other two racers to the finish line.'
+        'Follow the buoys and try to beat the other two racers to the finish line.'
     ],
     controls: drive,
     touchHintPhases: ['race'],
