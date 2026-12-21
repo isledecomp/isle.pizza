@@ -67,13 +67,14 @@ loading screen is gone it holds still for a moment, then the scenario's scenes, 
 - The build scenario needs a mouse or touchscreen for dragging pieces. Driving works with arrow keys, a gamepad or touch.
 - To run without an internet connection, open `https://isle.pizza/kiosk/?offline` once on the kiosk machine. That
   browser then saves the whole game, about 1.6 GB for both graphics settings, the current setting first, and keeps it
-  for good. A note in the bottom-right corner of the start screen shows the progress, and then says "Ready to play
-  offline" for as long as offline play is on. Saving only runs while the start screen is showing, picks up where it
-  stopped after a reload, and needs Chrome or Edge with a normal browser profile (incognito and guest windows have too
-  little storage, and Safari can delete a site's saved data after about a week without a visit). After that the kiosk
-  runs without a connection. When it is online, the page updates itself, and once a day it checks for game files that
-  changed on the server and saves them again. `?offline=0` turns it off again and removes the saved copy. Without
-  `?offline` the page streams the game and saves nothing.
+  for good. An icon in the bottom-right corner of the start screen shows the progress as a ring around a download arrow,
+  then turns into a green check for as long as offline play is on. A yellow "!" means the browser doesn't have enough
+  space, and a crossed-out arrow means it can't save the game at all. Saving only runs while the start screen is
+  showing, picks up where it stopped after a reload, and needs Chrome or Edge with a normal browser profile (incognito
+  and guest windows have too little storage, and Safari can delete a site's saved data after about a week without a
+  visit). After that the kiosk runs without a connection. When it is online, the page updates itself, and once a day it
+  checks for game files that changed on the server and saves them again. `?offline=0` turns it off again and removes the
+  saved copy. Without `?offline` the page streams the game and saves nothing.
 - Have the machine reopen the kiosk URL if the browser exits or shows its own error page (for example a launcher or
   scheduled task that restarts the browser). The page recovers from game problems by itself, but not from the browser
   failing to load the page at all.
@@ -172,7 +173,8 @@ runs as a worker and needs the embedder policy there too.
 Offline play: `sw.js` (scope `/kiosk/`) keeps the page files of its build and answers game data requests from the
 `kiosk-offline` cache, in 8 MB parts keyed by language for `/LEGO/Scripts/`. `src/offline.js` fills that cache from the
 start screen with the files each graphics setting in `modes.js` needs, once `?offline` has turned it on (kept in
-localStorage as `kiosk-offline`). Textures the server does not have are saved as not found. Each part keeps its
+localStorage as `kiosk-offline`, with the last status in `kiosk-offline-status` so the icon shows it right away
+while the page checks the saved copy). Textures the server does not have are saved as not found. Each part keeps its
 file's ETag, and once a day (`kiosk-offline-checked`) an online kiosk compares them with the server and saves changed
 or newly added files again. Anything missing still comes from the network.
 
