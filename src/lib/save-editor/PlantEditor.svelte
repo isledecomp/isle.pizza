@@ -1,5 +1,6 @@
 <script>
     import { onMount, onDestroy } from 'svelte';
+    import { disposePreview } from './PreviewPanel.svelte';
     import { PlantRenderer } from '../../core/rendering/PlantRenderer.js';
     import { buildGlobalPartsMap, buildPartsMap } from '../../core/formats/WdbParser.js';
     import { getWdb } from '../../core/wdbCache.js';
@@ -13,6 +14,7 @@
     import EditorPreview from './EditorPreview.svelte';
 
     export let slot;
+    export let onReady;
     export let onUpdate = () => {};
 
     let canvas;
@@ -94,23 +96,23 @@
 
             renderer = new PlantRenderer(canvas);
             loadCurrentPlant();
-            renderer.start();
+            onReady(renderer);
             loading = false;
         } catch (e) {
             console.error('PlantEditor initialization error:', e);
-            error = e.message;
+            error = true;
             loading = false;
         }
     });
 
     onDestroy(() => {
         disposed = true;
-        renderer?.dispose();
+        disposePreview(renderer);
         soundPlayer.dispose();
     });
 
     // Reload plant when index or state changes
-    $: if (renderer && !loading && plantState) {
+    $: if (renderer && !loading && !error && plantState) {
         if (plantKey(slot?.slotNumber, plantIndex, plantState) !== loadedPlantKey) {
             loadCurrentPlant();
         }
@@ -214,7 +216,7 @@
     index={plantIndex}
     onSelect={i => plantIndex = i}
     action={actions[slot.header.actorId]}
-    hint="Drag to rotate or tap the plant to edit."
+    hint="Drag to rotate. Select the plant to make a change."
     onResetCamera={() => renderer?.resetView()}
     onCanvasReady={(el) => canvas = el}
     {loading}

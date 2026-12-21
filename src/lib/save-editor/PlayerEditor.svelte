@@ -1,6 +1,6 @@
 <script>
     import ConfigSection from '../config/ConfigSection.svelte';
-    import { characterIcons } from '../../core/character-icons.js';
+    import CharacterPortrait from './CharacterPortrait.svelte';
     import { Actor, ActorNames } from '../../core/savegame/constants.js';
 
     export let slot;
@@ -101,12 +101,7 @@
             <button type="button" aria-label={ActorNames[id]} title={ActorNames[id]}
                 aria-pressed={slot.header.actorId === id}
                 onclick={() => { if (saving || id !== slot.header.actorId) onUpdate({ header: { actorId: id } }); }}>
-                {#if $characterIcons}
-                    <img src={$characterIcons[id]?.[slot.header.actorId === id ? 'selected' : 'normal']}
-                        width={id === Actor.MAMA || id === Actor.LAURA ? 40 : 39} height="46" alt="" />
-                {:else}
-                    {ActorNames[id]}
-                {/if}
+                <CharacterPortrait {id} selected={slot.header.actorId === id} />
             </button>
         {/each}
     </div>
@@ -149,16 +144,8 @@
         cursor: pointer;
     }
     .characters button:hover { border-color: var(--color-border-light); }
-    .characters button:not(:has(img)) {
-        padding: 2px;
-        min-height: 44px;
-        color: var(--color-text-light);
-        font-size: 12px;
-    }
     .characters button[aria-pressed="true"] { border-color: var(--color-primary); }
-    .characters img { width: 40px; max-width: 100%; height: auto; display: block; }
     @media (max-width: 400px) {
-        .characters img { width: 32px; }
         .name-slot { width: 32px; height: 32px; }
     }
 </style>

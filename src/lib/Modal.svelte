@@ -25,12 +25,18 @@
             onClose();
         }
     }
+
+    function cancel(e) {
+        // Cancelling a nested file chooser also bubbles a cancel event.
+        if (e.target !== dialog) return;
+        e.preventDefault();
+        if (!busy) onClose();
+    }
 </script>
 
 <svelte:window onpopstate={() => { if (!busy) onClose(); }} />
 
-<dialog bind:this={dialog} aria-label={title} onpointerdown={dismiss}
-    oncancel={e => { e.preventDefault(); if (!busy) onClose(); }}>
+<dialog bind:this={dialog} aria-label={title} onpointerdown={dismiss} oncancel={cancel}>
     <button class="dismiss" aria-label="Close" onclick={onClose} disabled={busy}>×</button>
     <slot />
 </dialog>

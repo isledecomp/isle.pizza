@@ -39,8 +39,10 @@
                 onclick={onCanvasClick} aria-label="3D preview of {nameDisplay}"></canvas>
             {#if loading}
                 <div class="overlay" role="status">Loading preview…</div>
-            {:else if error || secondaryError}
-                <div class="overlay" role="alert">{error || secondaryError}</div>
+            {:else if error}
+                <div class="overlay" role="alert">We couldn’t load the preview. Reopen this tab to try again.</div>
+            {:else if secondaryError}
+                <div class="overlay" role="alert">We couldn’t show this part. Try another one.</div>
             {/if}
         </div>
         <div class="model-nav">
@@ -58,7 +60,7 @@
                 {#if action}
                     <button class="action" onclick={() => onCanvasClick()}>{action}</button>
                 {:else}
-                    <span>View only</span>
+                    <span>This one is just for viewing.</span>
                 {/if}
                 {#if showReset}
                     <ResetButton onclick={onReset} />

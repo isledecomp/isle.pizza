@@ -1,11 +1,13 @@
 <script>
     import { onMount, onDestroy } from 'svelte';
+    import { disposePreview } from './PreviewPanel.svelte';
     import EditorTooltip from '../EditorTooltip.svelte';
     import { ScoreCubeRenderer } from '../../core/rendering/ScoreCubeRenderer.js';
     import { findRoi } from '../../core/formats/WdbParser.js';
     import { getWdb } from '../../core/wdbCache.js';
 
     export let missions = {};
+    export let onReady;
     export let onUpdate = () => {};
 
     let canvas;
@@ -57,23 +59,23 @@
             renderer = new ScoreCubeRenderer(canvas);
             renderer.loadModel(scorcubeRoi, bigcubeTexture);
             renderer.updateScores(convertScores(missions));
-            renderer.start();
+            onReady(renderer);
 
             loading = false;
         } catch (e) {
             console.error('ScoreCube initialization error:', e);
-            error = e.message;
+            error = true;
             loading = false;
         }
     });
 
     onDestroy(() => {
         disposed = true;
-        renderer?.dispose();
+        disposePreview(renderer);
     });
 
     // Reactive score updates
-    $: if (renderer && !loading) {
+    $: if (renderer && !loading && !error) {
         renderer.updateScores(convertScores(missions));
     }
 
@@ -111,7 +113,7 @@
 </script>
 
 <EditorTooltip
-    text="Drag to rotate the cube. Tap a square to cycle through score colors."
+    text="Drag to rotate the cube. Choose a square to cycle through score colors."
     onResetCamera={() => renderer?.resetView()}
 >
     <div class="score-cube-container">

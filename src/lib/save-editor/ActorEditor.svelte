@@ -1,5 +1,6 @@
 <script>
     import { onMount, onDestroy } from 'svelte';
+    import { disposePreview } from './PreviewPanel.svelte';
     import { ActorRenderer } from '../../core/rendering/ActorRenderer.js';
     import { buildGlobalPartsMap, buildPartsMap, collectAllRois } from '../../core/formats/WdbParser.js';
     import { getWdb } from '../../core/wdbCache.js';
@@ -9,6 +10,7 @@
     import EditorPreview from './EditorPreview.svelte';
 
     export let slot;
+    export let onReady;
     export let onUpdate = () => {};
 
     let canvas;
@@ -121,23 +123,23 @@
 
             renderer = new ActorRenderer(canvas);
             loadCurrentActor();
-            renderer.start();
+            onReady(renderer);
             loading = false;
         } catch (e) {
             console.error('ActorEditor initialization error:', e);
-            error = e.message;
+            error = true;
             loading = false;
         }
     });
 
     onDestroy(() => {
         disposed = true;
-        renderer?.dispose();
+        disposePreview(renderer);
         soundPlayer.dispose();
     });
 
     // Reload actor when index, character state, or vehicle toggle changes
-    $: if (renderer && !loading && actorInfo && charState) {
+    $: if (renderer && !loading && !error && actorInfo && charState) {
         if (actorKey(slot?.slotNumber, actorIndex, charState, showVehicle) !== loadedActorKey) {
             loadCurrentActor();
         }
@@ -271,7 +273,7 @@
     index={actorIndex}
     onSelect={i => { actorIndex = i; showVehicle = false; }}
     action={canEdit ? actions[player] : ''}
-    hint={canEdit ? (player === Actor.NICK ? 'Tap a body part to change its color.' : 'Drag to rotate or tap the actor to edit.')
+    hint={canEdit ? (player === Actor.NICK ? 'Choose a body part to change its color.' : 'Drag to rotate. Select the actor to make a change.')
         : 'This actor has no alternate hats. Choose a different character under Player.'}
     onResetCamera={() => renderer?.resetView()}
     onCanvasReady={(el) => canvas = el}

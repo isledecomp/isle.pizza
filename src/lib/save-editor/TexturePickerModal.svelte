@@ -130,7 +130,7 @@
                 await loadCustomTextures();
                 selectedCustomId = id;
             } catch (e) {
-                uploadError = 'This texture couldn’t be stored. Check browser storage and try again.';
+                uploadError = 'We couldn’t save your texture. Make sure this site can store files in your browser.';
                 console.error('Failed to save custom texture:', e);
             }
 
@@ -187,7 +187,7 @@
                 {#if !defaults}
                     <div class="empty-state" role="status">Loading textures…</div>
                 {:else if !defaultTextures.length}
-                    <div class="empty-state">Default textures are unavailable.</div>
+                    <div class="empty-state">We couldn’t load the default textures. You can still add your own under Custom.</div>
                 {:else}
                     <div class="texture-grid">
                         {#each defaultTextures as tex}

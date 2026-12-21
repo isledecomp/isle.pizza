@@ -675,11 +675,15 @@ export class BaseRenderer {
 
     stop() {
         this.animating = false;
+        if (this.frameId != null) {
+            cancelAnimationFrame(this.frameId);
+            this.frameId = null;
+        }
     }
 
     animate = () => {
         if (!this.animating) return;
-        requestAnimationFrame(this.animate);
+        this.frameId = requestAnimationFrame(this.animate);
 
         this.updateAnimation();
 
@@ -699,7 +703,7 @@ export class BaseRenderer {
     }
 
     dispose() {
-        this.animating = false;
+        this.stop();
         if (this.controls) {
             this.controls.remove();
             this.canvas.removeEventListener('pointerdown', this._onPointerDown);

@@ -1,5 +1,6 @@
 <script>
     import { onMount, onDestroy } from 'svelte';
+    import { disposePreview } from './PreviewPanel.svelte';
     import { VehiclePartRenderer } from '../../core/rendering/VehiclePartRenderer.js';
     import { findRoi, buildPartsMap } from '../../core/formats/WdbParser.js';
     import { getWdb } from '../../core/wdbCache.js';
@@ -19,6 +20,7 @@
     import TexturePickerModal from './TexturePickerModal.svelte';
 
     export let slot;
+    export let onReady;
     export let onUpdate = () => {};
 
     // Build flat list of all parts across all vehicles
@@ -89,22 +91,22 @@
             await loadCurrentPart();
             if (disposed) return;
 
-            renderer.start();
+            onReady(renderer);
             loading = false;
         } catch (e) {
             console.error('VehiclePartColorEditor initialization error:', e);
-            error = e.message;
+            error = true;
             loading = false;
         }
     });
 
     onDestroy(() => {
         disposed = true;
-        renderer?.dispose();
+        disposePreview(renderer);
     });
 
     // Reload part when index or slot changes
-    $: if (renderer && !loading && currentPart) {
+    $: if (renderer && !loading && !error && currentPart) {
         const partKey = `${slot?.slotNumber}-${vehicle}-${globalIndex}`;
         if (partKey !== loadedPartKey) {
             loadCurrentPart();
@@ -112,7 +114,7 @@
     }
 
     // Reapply stored textures when the save buffer changes.
-    $: if (renderer && !loading && textureInfo && wdbTexture) {
+    $: if (renderer && !loading && !error && textureInfo && wdbTexture) {
         const key = textureInfo.textureName.toLowerCase();
         renderer.updateTexture(key, slot.act1State?.textures?.get(key) || wdbTexture);
     }
@@ -134,7 +136,7 @@
     $: isDefaultTexture = isTextureDefault(textureInfo, wdbTexture, slot?.act1State?.textures);
 
     // Update color when variable changes (without reloading geometry)
-    $: if (renderer && !loading && currentColorValue && loadedPartKey) {
+    $: if (renderer && !loading && !error && currentColorValue && loadedPartKey) {
         renderer.updateColor(currentColorValue);
     }
 
@@ -310,7 +312,7 @@
     onSelect={i => globalIndex = i}
     action="Change color"
     hint={textureInfo && !canEditTexture ? 'Finish building this vehicle in the game to edit its texture.'
-        : 'Drag to rotate or tap the part to change color.'}
+        : 'Drag to rotate. Select the part to change its color.'}
     onResetCamera={() => renderer?.resetView()}
     onCanvasReady={(el) => canvas = el}
     {loading}

@@ -14,7 +14,8 @@
     import PlantEditor from './save-editor/PlantEditor.svelte';
     import BuildingEditor from './save-editor/BuildingEditor.svelte';
     import PlayerEditor from './save-editor/PlayerEditor.svelte';
-    import { characterIcons } from '../core/character-icons.js';
+    import CharacterPortrait from './save-editor/CharacterPortrait.svelte';
+    import PreviewPanel from './save-editor/PreviewPanel.svelte';
     import { saveEditorState, currentPage, opfsDisabled, savesVersion } from '../stores.js';
     import { getOpfsRoot } from '../core/opfs.js';
     import {
@@ -44,6 +45,7 @@
     const pendingChanges = [];
     let loadId = 0;
     let editor;
+    let refreshFocus;
     let reloadPending = false;
 
     $: currentSlot = slots.find(s => s.slotNumber === selectedSlot);
@@ -67,6 +69,8 @@
     }
 
     async function loadSlots() {
+        // While inert, the editor can't accept edits and loses keyboard focus.
+        if (editor?.contains(document.activeElement)) refreshFocus = document.activeElement;
         if (saving) {
             reloadPending = true;
             return;
@@ -84,8 +88,15 @@
             const fresh = await listSaveSlots();
             if (id !== loadId) return;
             loadError = '';
-            if (selectedSlot !== null && !sameSave(currentSlot, fresh[selectedSlot])) {
-                selectedSlot = null;
+            const refreshed = fresh[selectedSlot];
+            if (currentSlot && !sameSave(currentSlot, refreshed)) {
+                // A background sync can update a player in place. If a different
+                // player took the slot, make sure the next edit goes to the right one.
+                if (!refreshed?.playerName || refreshed.header.playerId !== currentSlot.header.playerId ||
+                    refreshed.playerName !== currentSlot.playerName) {
+                    selectedSlot = null;
+                }
+                saveError ||= 'Your saves changed elsewhere. We loaded the latest copies.';
             }
             slots = fresh;
             const available = slots.filter(s => s.exists && s.playerName);
@@ -98,7 +109,18 @@
             console.error('Failed to read saves', error);
             loadError = 'Couldn’t open your saves in this browser.';
         } finally {
-            if (id === loadId) loading = false;
+            if (id === loadId) {
+                loading = false;
+                await tick();
+                if (id === loadId && refreshFocus) {
+                    if ($currentPage === 'save-editor' && document.activeElement === document.body) {
+                        const target = refreshFocus.isConnected ? refreshFocus :
+                            editor.querySelector('.save-slot-card, .editor-tab[aria-pressed="true"], .empty button');
+                        target?.focus({ preventScroll: true });
+                    }
+                    refreshFocus = null;
+                }
+            }
         }
     }
 
@@ -148,7 +170,7 @@
                 const stored = await loadSaveSlot(index);
                 if (selectedSlot !== index || !sameSave(slots[index], stored)) {
                     reloadPending = true;
-                    saveError = 'This save changed elsewhere. Review the refreshed version and try again.';
+                    saveError = 'This save changed elsewhere. Please check it and try again.';
                     break;
                 }
                 // Cyclic controls capture the tapped target, then advance from
@@ -160,7 +182,7 @@
             }
         } catch (error) {
             console.error('Save edit failed', error);
-            saveError = 'Couldn’t save the change. Check browser storage and try again.';
+            saveError = 'We couldn’t save that change. Please try again.';
             reloadPending = true;
         } finally {
             pendingChanges.length = 0;
@@ -213,7 +235,7 @@
                                 title="{ActorNames[slot.header.actorId]} · Act {slot.header.currentAct + 1}"
                                 aria-current={selectedSlot === slot.slotNumber ? 'true' : undefined}
                                 onclick={() => selectSlot(slot.slotNumber)}>
-                                <img src={$characterIcons?.[slot.header.actorId]?.selected} alt="" />
+                                <CharacterPortrait small id={slot.header.actorId} />
                                 {slot.playerName}
                             </button>
                         {/each}
@@ -221,7 +243,7 @@
                 </div>
             {:else}
                 <div class="save-bar">
-                    <img src={$characterIcons?.[currentSlot.header.actorId]?.selected} alt="" />
+                    <CharacterPortrait small id={currentSlot.header.actorId} />
                     <div class="save-info">
                         <strong>{currentSlot.playerName}</strong>
                         <span>Autosave on</span>
@@ -237,27 +259,33 @@
                     {/each}
                 </div>
 
-                {#if activeTab === 'Player'}
+                <div class:hidden={activeTab !== 'Player'}>
                     <PlayerEditor slot={currentSlot} {saving} onUpdate={change} />
-                {:else if activeTab === 'Island'}
+                </div>
+                <div class:hidden={activeTab !== 'Island'}>
                     <ConfigSection id="skycolor" title="Sky Color" openSection={islandSection} toggleSection={toggleIsland}>
                         <div><SkyColorEditor slot={currentSlot} onUpdate={change} /></div>
                     </ConfigSection>
                     <ConfigSection id="lightposition" title="Light Position" openSection={islandSection} toggleSection={toggleIsland}>
                         <div><LightPositionEditor slot={currentSlot} onUpdate={change} /></div>
                     </ConfigSection>
-                {:else if $currentPage === 'save-editor'}
-                    {#if activeTab === 'Scores'}
-                        <MissionScoresEditor slot={currentSlot} onUpdate={change} />
-                    {:else if activeTab === 'Vehicles'}
-                        <VehicleEditor bind:globalIndex slot={currentSlot} onUpdate={change} />
-                    {:else if activeTab === 'Actors'}
-                        <ActorEditor bind:actorIndex slot={currentSlot} onUpdate={change} />
-                    {:else if activeTab === 'Plants'}
-                        <PlantEditor bind:plantIndex slot={currentSlot} onUpdate={change} />
-                    {:else if activeTab === 'Buildings'}
-                        <BuildingEditor bind:buildingIndex slot={currentSlot} onUpdate={change} />
-                    {/if}
+                </div>
+                {#if $currentPage === 'save-editor'}
+                    <PreviewPanel active={activeTab === 'Scores'} let:onReady>
+                        <div><MissionScoresEditor {onReady} slot={currentSlot} onUpdate={change} /></div>
+                    </PreviewPanel>
+                    <PreviewPanel active={activeTab === 'Vehicles'} let:onReady>
+                        <div><VehicleEditor {onReady} bind:globalIndex slot={currentSlot} onUpdate={change} /></div>
+                    </PreviewPanel>
+                    <PreviewPanel active={activeTab === 'Actors'} let:onReady>
+                        <div><ActorEditor {onReady} bind:actorIndex slot={currentSlot} onUpdate={change} /></div>
+                    </PreviewPanel>
+                    <PreviewPanel active={activeTab === 'Plants'} let:onReady>
+                        <div><PlantEditor {onReady} bind:plantIndex slot={currentSlot} onUpdate={change} /></div>
+                    </PreviewPanel>
+                    <PreviewPanel active={activeTab === 'Buildings'} let:onReady>
+                        <div><BuildingEditor {onReady} bind:buildingIndex slot={currentSlot} onUpdate={change} /></div>
+                    </PreviewPanel>
                 {/if}
             {/if}
         </div>
@@ -318,7 +346,6 @@
     }
     .save-slot-card:hover { border-color: var(--color-border-light); background: var(--gradient-hover); }
     .save-slot-card[aria-current] { border-color: var(--color-primary); }
-    .save-slot-card img, .save-bar img { width: 32px; height: 37px; }
     .save-bar {
         display: flex;
         min-height: 37px;

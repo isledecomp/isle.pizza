@@ -1,5 +1,6 @@
 <script>
     import { onMount, onDestroy } from 'svelte';
+    import { disposePreview } from './PreviewPanel.svelte';
     import { BuildingRenderer } from '../../core/rendering/BuildingRenderer.js';
     import { buildPartsMap, collectAllRois } from '../../core/formats/WdbParser.js';
     import { getWdb } from '../../core/wdbCache.js';
@@ -14,6 +15,7 @@
     import EditorPreview from './EditorPreview.svelte';
 
     export let slot;
+    export let onReady;
     export let onUpdate = () => {};
 
     let canvas;
@@ -39,6 +41,7 @@
         return '';
     }
     $: buildingInfo = BuildingInfoInit[buildingIndex];
+    $: variant = buildingIndex === HAUS1_INDEX ? BuildingVariants[slot.nextVariant] : null;
     $: action = actionFor(slot.header.actorId, buildingInfo.flags, buildingIndex);
     $: hasCustomization = buildingInfo && (buildingInfo.flags & (BuildingFlags.c_hasSounds | BuildingFlags.c_hasMoves | BuildingFlags.c_hasMoods | BuildingFlags.c_hasVariants)) !== 0;
 
@@ -116,23 +119,23 @@
 
             renderer = new BuildingRenderer(canvas);
             loadCurrentBuilding();
-            renderer.start();
+            onReady(renderer);
             loading = false;
         } catch (e) {
             console.error('BuildingEditor initialization error:', e);
-            error = e.message;
+            error = true;
             loading = false;
         }
     });
 
     onDestroy(() => {
         disposed = true;
-        renderer?.dispose();
+        disposePreview(renderer);
         soundPlayer.dispose();
     });
 
     // Reload building when index or variant changes (not sound/move/mood)
-    $: if (renderer && !loading && buildingState) {
+    $: if (renderer && !loading && !error && buildingState) {
         if (buildingKey(slot?.slotNumber, buildingIndex, slot?.nextVariant) !== loadedBuildingKey) {
             loadCurrentBuilding();
         }
@@ -263,12 +266,12 @@
 
 <EditorPreview
     count={BuildingDisplayNames.length}
-    nameDisplay={BuildingDisplayNames[buildingIndex]}
+    nameDisplay="{BuildingDisplayNames[buildingIndex]}{variant ? ` (${variant})` : ''}"
     index={buildingIndex}
     onSelect={i => buildingIndex = i}
     {action}
-    hint={!hasCustomization ? 'View only. Try the Store, Bank, Post Office or a house to make changes.'
-        : action ? 'Drag to rotate or tap the building to edit.'
+    hint={!hasCustomization ? 'Try the Store, Bank, Post Office or a house to make changes.'
+        : action ? 'Drag to rotate. Select the building to make a change.'
         : 'Choose Mama, Papa or Laura under Player to edit this building.'}
     onResetCamera={() => renderer?.resetView()}
     onCanvasReady={(el) => canvas = el}
