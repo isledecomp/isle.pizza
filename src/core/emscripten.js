@@ -19,6 +19,7 @@ export function engineLoaded() {
 export async function launchGame(multiplayer = null) {
     if (get(startingGame) || get(gameRunning)) return;
     startingGame.set(true);
+    lockGameZoom();
     pauseInstallAudio();
     const wrapper = document.getElementById('canvas-wrapper');
     wrapper.style.display = 'grid';
@@ -85,6 +86,14 @@ function startGame(state) {
     window.Module["removeRunDependency"]("isle");
     canvas.focus();
     gameRunning.set(true);
+}
+
+function lockGameZoom() {
+    // A zoomed launcher can leave the canvas cropped with no way to pinch
+    // back out. Lock only on Play. Exiting the game reloads the launcher.
+    document.querySelector('meta[name="viewport"]').content += ', maximum-scale=1, user-scalable=no';
+    document.documentElement.style.touchAction = 'pan-y';
+    const canvas = document.getElementById('canvas');
 
     // Prevent browser zoom on trackpad pinch-to-zoom (browsers send wheel events
     // with ctrlKey: true). Only prevent default for pinch-zoom (ctrlKey) or when
