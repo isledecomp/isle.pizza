@@ -2,6 +2,26 @@
 // must never hide a failure on another.
 import { get, writable } from 'svelte/store';
 import { authSession } from './auth.js';
+import { API_URL } from './config.js';
+
+// A stalled connection or response body must not block later edits and Retry.
+export async function postSync(path, body) {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 15000);
+    try {
+        const res = await fetch(`${API_URL}/api/${path}`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            credentials: 'include',
+            body: JSON.stringify(body),
+            signal: controller.signal
+        });
+        if (!res.ok) throw new Error(`${path} failed (${res.status})`);
+        return await res.json();
+    } finally {
+        clearTimeout(timeout);
+    }
+}
 
 export const syncStatus = writable({});
 let session;
@@ -25,8 +45,11 @@ export function queueSync(channel, task, recover = task) {
         const run = get(syncStatus)[channel]?.state === 'failed' ? recover : task;
         setSyncStatus(channel, 'busy');
         try {
-            await run();
-            if (session === owner && queues.get(channel) === next) setSyncStatus(channel, 'done');
+            // A restore deferred until the next launch is still pending.
+            const result = await run();
+            if (session === owner && queues.get(channel) === next) {
+                setSyncStatus(channel, result === false ? 'pending' : 'done');
+            }
         } catch (error) {
             console.warn('Could not sync ' + channel, error);
             if (session === owner) setSyncStatus(channel, 'failed');

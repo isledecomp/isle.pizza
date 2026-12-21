@@ -1,8 +1,7 @@
 // IndexedDB-based memory persistence for animation completions
-import { queueSync } from './sync-status.js';
+import { postSync, queueSync } from './sync-status.js';
 import { memoryUnlocks, memoryCompletions } from '../stores.js';
 import { authSession } from './auth.js';
-import { API_URL } from './config.js';
 import { showToast } from './toast.js';
 import { getConfigLanguage } from './opfs.js';
 
@@ -154,13 +153,8 @@ export function retryMemorySync() {
 
 async function reportToServer(record) {
     const owner = currentSession;
-    const res = await fetch(`${API_URL}/api/memories`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
-        body: JSON.stringify(record)
-    });
-    if (!res.ok || (await res.json())?.ok !== true) throw new Error('Could not save memory');
+    const result = await postSync('memories', record);
+    if (result?.ok !== true) throw new Error('Could not save memory');
     if (owner !== currentSession) return;
     await markAsSynced(new Set([record.eventId]));
     await rebuildStores();
@@ -170,20 +164,12 @@ async function syncWithServer() {
     const owner = currentSession;
     const localCompletions = await rebuildStores();
 
-    const res = await fetch(`${API_URL}/api/memories/sync`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
-        body: JSON.stringify({
-            completions: localCompletions.map(({ animIndex, eventId, t, participants, language }) => ({
-                animIndex, eventId, t, participants, language: language || 'en'
-            }))
-        })
+    if (owner !== currentSession) return;
+    const { completions: serverCompletions } = await postSync('memories/sync', {
+        completions: localCompletions.map(({ animIndex, eventId, t, participants, language }) => ({
+            animIndex, eventId, t, participants, language: language || 'en'
+        }))
     });
-
-    if (!res.ok) throw new Error('Memory sync failed');
-
-    const { completions: serverCompletions } = await res.json();
     if (owner !== currentSession) return;
     if (!Array.isArray(serverCompletions)) throw new Error('Missing memories');
 

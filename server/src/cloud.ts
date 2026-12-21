@@ -12,7 +12,7 @@ interface ConfigRow {
 
 const VALID_SAVE_FILES = new Set([
 	"G0.GS", "G1.GS", "G2.GS", "G3.GS", "G4.GS",
-	"G5.GS", "G6.GS", "G7.GS", "G8.GS", "G9.GS",
+	"G5.GS", "G6.GS", "G7.GS", "G8.GS",
 	"Players.gsi", "History.gsi",
 ]);
 

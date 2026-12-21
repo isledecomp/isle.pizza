@@ -257,13 +257,36 @@ export async function readIni(root) {
     return (await file?.text()) || null;
 }
 
+// A new device can have different defaults and may not even expose all the
+// same controls (touch, MSAA, etc.). Overlay only the options the user edited.
+export function mergeConfigEdits(text, edits) {
+    const state = { ...applyIni(defaultSettings(), text), ...edits };
+    const [updated, extensions] = serializeSettings(state).split('[extensions]');
+    const [original, previousExtensions] = text.split('[extensions]');
+    const values = parseIni(original);
+    const edited = parseIni(updated);
+    for (const key of Object.keys(edits)) {
+        if (key in edited) values[key] = edited[key];
+    }
+    let result = '[isle]\n';
+    for (const [key, value] of Object.entries(values)) result += `${key}=${value}\n`;
+    // SI Loader files and directives represent multiple independent toggles.
+    const extrasChanged = EXTRAS.some(name => name !== 'HD Audio' && name in edits);
+    return result + '[extensions]' + (extrasChanged || !previousExtensions ? extensions : previousExtensions);
+}
+
+let savedSettings;
+
 async function writeSettings(silent, multiplayer, sync = false) {
-    const iniContent = serializeSettings(get(settings), multiplayer);
+    const state = { ...get(settings) };
+    const iniContent = serializeSettings(state, multiplayer);
     const result = await writeTextFile(CONFIG_FILE, iniContent, silent);
     // Initial defaults and room-specific launch files aren't preference edits.
     if (result && sync) {
+        const changes = Object.fromEntries(Object.entries(state).filter(([key, value]) => savedSettings[key] !== value));
+        savedSettings = state;
         window.dispatchEvent(new CustomEvent('opfs-config-written', {
-            detail: { iniText: iniContent }
+            detail: { iniText: iniContent, changes }
         }));
     }
     return result;
@@ -277,8 +300,22 @@ function queueWrite(task) {
     return lastWrite;
 }
 
+// Keep a multi-file restore together. Play can wait for local writes already
+// in progress, but never waits for the session lookup or the cloud request.
+let restoring;
+export async function restoreBeforeLaunch(task) {
+    if (get(startingGame) || get(gameRunning)) return false;
+    restoring = task();
+    try {
+        await restoring;
+    } finally {
+        restoring = null;
+    }
+}
+
 export function saveSettings({ silent = false, multiplayer = null, sync = true } = {}) {
     return queueWrite(async () => {
+        if (restoring) await restoring.catch(() => {});
         if (!get(settingsReadable)) {
             await reloadSettings();
             if (!get(settingsReadable)) return false;
@@ -296,7 +333,9 @@ export function applyCloudConfig(text, isCurrent) {
         // A queued edit or launch already has newer settings in the store.
         if (lastWrite === write && isCurrent()) {
             settings.update(state => applyIni(state, text));
+            savedSettings = { ...get(settings) };
             settingsReadable.set(true);
+            return true;
         }
     });
     return write;
@@ -318,6 +357,7 @@ export async function reloadSettings() {
         if (revision !== lastWrite) return;
         if (text) settings.update(state => applyIni(state, text));
         fitLanguage();
+        savedSettings = { ...get(settings) };
         settingsReadable.set(true);
     } catch (e) {
         if (revision !== lastWrite) return;
@@ -340,6 +380,7 @@ export async function initSettings() {
             const text = await readIni(root);
             if (text) settings.update(state => applyIni(state, text));
             const languageChanged = fitLanguage();
+            savedSettings = { ...get(settings) };
             settingsReadable.set(true);
             if (!text || languageChanged) await writeSettings(true, null);
         } catch (e) {
