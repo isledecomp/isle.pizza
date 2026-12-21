@@ -57,9 +57,9 @@
     }
     $: currentMode = modes.find(mode => matchesPreset($settings, mode));
 
-    async function persistChanges() {
+    async function persistChanges(presetFields = []) {
         saveState = 'saving';
-        const request = saveSettings({ silent: true });
+        const request = saveSettings({ silent: true, presetFields });
         pendingSave = request;
         const saved = await request.catch(() => false);
         if (pendingSave === request) saveState = saved ? 'saved' : 'error';
@@ -99,7 +99,7 @@
         if (mode.label === 'Classic' && document.fullscreenElement) handleWindowModeChange('windowed');
         if (mode === currentMode) return;
         settings.update(state => ({ ...state, ...mode.values }));
-        persistChanges();
+        persistChanges(Object.keys(mode.values));
     }
 
     function toggleSection(id) {
@@ -131,7 +131,7 @@
             {#if !$opfsDisabled && saveState !== 'loading' && !$settingsReadable}
                 <div role="alert">Couldn’t load settings. <button type="button" class="preset-btn" onclick={retryLoad}>Retry</button></div>
             {:else if saveState === 'error'}
-                <div role="alert">Couldn’t save settings. <button type="button" class="preset-btn" onclick={persistChanges}>Retry</button></div>
+                <div role="alert">Couldn’t save settings. <button type="button" class="preset-btn" onclick={() => persistChanges()}>Retry</button></div>
             {:else}
                 <div class="config-presets">
                     {#each modes as mode}

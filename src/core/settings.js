@@ -276,6 +276,9 @@ export function mergeConfigEdits(text, edits) {
 }
 
 let savedSettings;
+// A preset explicitly selects every field it controls, even if some values
+// already match this device's defaults. Keep those fields through a retry.
+const pendingPresetFields = new Set();
 
 async function writeSettings(silent, multiplayer, sync = false) {
     const state = { ...get(settings) };
@@ -283,7 +286,10 @@ async function writeSettings(silent, multiplayer, sync = false) {
     const result = await writeTextFile(CONFIG_FILE, iniContent, silent);
     // Initial defaults and room-specific launch files aren't preference edits.
     if (result && sync) {
-        const changes = Object.fromEntries(Object.entries(state).filter(([key, value]) => savedSettings[key] !== value));
+        const changes = Object.fromEntries(Object.entries(state).filter(([key, value]) =>
+            pendingPresetFields.has(key) || savedSettings[key] !== value
+        ));
+        pendingPresetFields.clear();
         savedSettings = state;
         window.dispatchEvent(new CustomEvent('opfs-config-written', {
             detail: { iniText: iniContent, changes }
@@ -313,8 +319,9 @@ export async function restoreBeforeLaunch(task) {
     }
 }
 
-export function saveSettings({ silent = false, multiplayer = null, sync = true } = {}) {
+export function saveSettings({ silent = false, multiplayer = null, sync = true, presetFields = [] } = {}) {
     return queueWrite(async () => {
+        for (const field of presetFields) pendingPresetFields.add(field);
         if (restoring) await restoring.catch(() => {});
         if (!get(settingsReadable)) {
             await reloadSettings();
