@@ -80,6 +80,13 @@ body {
     display: contents;
 }
 
+#app.game-zoomed {
+    display: block;
+    position: fixed;
+    inset: 0;
+    transform-origin: top left;
+}
+
 .img-button {
     background: none;
     border: none;
@@ -104,7 +111,9 @@ body {
     height: 100dvh;
     background-color: #000000;
     outline: none;
+    grid-template: minmax(0, 1fr) / minmax(0, 1fr);
     place-items: center;
+    overflow: clip;
 
     touch-action: none;
     -webkit-touch-callout: none;

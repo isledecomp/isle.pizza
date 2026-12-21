@@ -94,6 +94,7 @@ function lockGameZoom() {
     document.querySelector('meta[name="viewport"]').content += ', maximum-scale=1, user-scalable=no';
     document.documentElement.style.touchAction = 'pan-y';
     const canvas = document.getElementById('canvas');
+    fitGameViewport(canvas);
 
     // Prevent browser zoom on trackpad pinch-to-zoom (browsers send wheel events
     // with ctrlKey: true). Only prevent default for pinch-zoom (ctrlKey) or when
@@ -111,6 +112,43 @@ function lockGameZoom() {
     document.addEventListener('gesturechange', function (event) {
         event.preventDefault();
     });
+}
+
+// Mobile browsers can retain a pinch zoom across Play, even with the viewport
+// locked. Keep the loader, canvas and multiplayer controls in the visible area.
+function fitGameViewport(canvas) {
+    const viewport = window.visualViewport;
+    const app = document.getElementById('app');
+    const wrapper = canvas.parentElement;
+
+    function fit() {
+        const { scale, offsetLeft, offsetTop } = viewport;
+        const zoomed = scale > 1.001;
+        app.classList.toggle('game-zoomed', zoomed);
+        app.style.transform = zoomed
+            ? `translate(${offsetLeft}px, ${offsetTop}px) scale(${1 / scale})`
+            : '';
+    }
+    if (viewport) {
+        viewport.addEventListener('resize', fit);
+        viewport.addEventListener('scroll', fit);
+        fit();
+    }
+
+    // WebKit can leave the engine sized for the previous zoom or toolbar
+    // height. Fit the game image, excluding its symmetric letterbox padding.
+    // A transform leaves the engine's dimensions and input mapping intact.
+    let image;
+    const observer = new ResizeObserver(entries => {
+        for (const entry of entries) {
+            if (entry.target === canvas) image = entry.contentRect;
+        }
+        if (!image?.width || !image.height) return;
+        const scale = Math.min(wrapper.clientWidth / image.width, wrapper.clientHeight / image.height);
+        canvas.style.scale = Math.abs(scale - 1) > 0.005 ? String(scale) : '';
+    });
+    observer.observe(canvas);
+    observer.observe(wrapper);
 }
 
 export function setupCanvasEvents() {
