@@ -21,29 +21,34 @@ let configReady = false;
 // --- Sync state (localStorage) ---
 
 const SYNC_STATE_KEY = 'isle-cloud-sync';
-let memoryState;
+const CONFIG_STATE_KEY = 'isle-cloud-config';
+const memoryState = new Map();
 
-// Read the latest state before each change. Another tab may have marked a
-// settings edit pending while this tab was waiting for a save upload.
-function loadSyncState() {
-    if (memoryState) return memoryState;
+function readState(key) {
+    if (memoryState.has(key)) return memoryState.get(key);
     try {
-        const raw = localStorage.getItem(SYNC_STATE_KEY);
-        if (raw) {
-            const state = JSON.parse(raw);
-            return { ...state, synced: state.synced || {}, dirty: new Set(state.dirty || []) };
-        }
-    } catch {}
-    return { synced: {}, dirty: new Set() };
+        return JSON.parse(localStorage.getItem(key)) || {};
+    } catch {
+        return {};
+    }
+}
+
+function writeState(key, state) {
+    try {
+        localStorage.setItem(key, JSON.stringify(state));
+        memoryState.delete(key);
+    } catch {
+        memoryState.set(key, state);
+    }
+}
+
+function loadSyncState() {
+    const { synced, dirty } = readState(SYNC_STATE_KEY);
+    return { synced: synced || {}, dirty: new Set(Array.isArray(dirty) ? dirty : []) };
 }
 
 function saveSyncState(state) {
-    try {
-        localStorage.setItem(SYNC_STATE_KEY, JSON.stringify({ ...state, dirty: [...state.dirty] }));
-        memoryState = null;
-    } catch {
-        memoryState = state;
-    }
+    writeState(SYNC_STATE_KEY, { synced: state.synced, dirty: [...state.dirty] });
 }
 
 function markClean(filename, hash) {
@@ -65,7 +70,7 @@ function trackWrite(filename) {
 }
 
 function markConfigDirty(changes) {
-    const state = loadSyncState();
+    const state = readState(CONFIG_STATE_KEY);
     const owner = currentSession.user.id;
     // Before the first successful download, only these fields belong to
     // this device. A previous failed full upload still owns the whole file.
@@ -73,7 +78,7 @@ function markConfigDirty(changes) {
     if (state.configEdits) Object.assign(state.configEdits, changes);
     state.configOwner = owner;
     state.configVersion = crypto.randomUUID();
-    saveSyncState(state);
+    writeState(CONFIG_STATE_KEY, state);
     return state.configVersion;
 }
 
@@ -87,6 +92,13 @@ async function hashBuffer(buffer) {
 // --- Init ---
 
 export async function initCloudSync() {
+    // Save uploads and settings changes can overlap in separate tabs. Keep
+    // their keys independent, retaining any outstanding edit from older builds.
+    const { configOwner, configEdits, configVersion } = readState(SYNC_STATE_KEY);
+    if (configOwner && !readState(CONFIG_STATE_KEY).configVersion) {
+        writeState(CONFIG_STATE_KEY, { configOwner, configEdits, configVersion: configVersion || crypto.randomUUID() });
+    }
+
     // Configure can accept edits before the session lookup completes. Keep
     // those edits for this lookup only, never for a later sign-in.
     window.addEventListener('opfs-config-written', (e) => {
@@ -122,6 +134,7 @@ export async function initCloudSync() {
             uploadTimer = null;
             pendingFiles.clear();
             saveSyncState({ synced: {}, dirty: new Set() });
+            writeState(CONFIG_STATE_KEY, { configVersion: crypto.randomUUID() });
         }
     });
 
@@ -295,10 +308,10 @@ async function flushSaveUpload() {
 
 async function syncConfig(iniText, editVersion) {
     const owner = currentSession;
-    const { configOwner, configEdits, configVersion } = loadSyncState();
+    const { configOwner, configEdits, configVersion } = readState(CONFIG_STATE_KEY);
     // Skip edits superseded in the queue, including writes in another tab.
     if (editVersion && editVersion !== configVersion) return;
-    const isCurrent = () => owner === currentSession && configVersion === loadSyncState().configVersion;
+    const isCurrent = () => owner === currentSession && configVersion === readState(CONFIG_STATE_KEY).configVersion;
     const dirty = configOwner === owner.user.id;
 
     // A previous launch can leave a room and relay in the local INI.
@@ -329,10 +342,7 @@ async function syncConfig(iniText, editVersion) {
     }
     configReady = true;
     if (dirty) {
-        const state = loadSyncState();
-        delete state.configOwner;
-        delete state.configEdits;
         // Keep the version so an older request in another tab stays stale.
-        saveSyncState(state);
+        writeState(CONFIG_STATE_KEY, { configVersion });
     }
 }
