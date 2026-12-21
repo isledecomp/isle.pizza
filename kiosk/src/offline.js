@@ -10,7 +10,9 @@ const PROBES = 6;
 const RETRY_DELAY = 60000;
 const PAUSE_POLL = 1000;
 const CHECKED = 'kiosk-offline-checked';
+const STATUS = 'kiosk-offline-status';
 const CHECK_INTERVAL = 24 * 60 * 60 * 1000;
+const supported = 'serviceWorker' in navigator && 'caches' in window;
 
 const scripts = [
     'CREDITS.SI', 'INTRO.SI', 'NOCD.SI', 'SNDANIM.SI', 'Act2/ACT2MAIN.SI', 'Act3/ACT3.SI', 'Build/COPTER.SI',
@@ -279,7 +281,8 @@ async function prepare(active, onStatus) {
     onStatus({ state: 'saving', percent: Math.floor((done * 100) / total) });
     await inParallel(missing, DOWNLOADS, async ({ file, index, info }) => {
         await waitUntilActive(active);
-        done += await saveChunk(cache, file, index, info);
+        const size = await saveChunk(cache, file, index, info);
+        done += size;
         onStatus({ state: 'saving', percent: Math.min(99, Math.floor((done * 100) / total)) });
     });
     return 'saved';
@@ -313,6 +316,7 @@ async function removeOffline() {
     }
     try {
         localStorage.removeItem(CHECKED);
+        localStorage.removeItem(STATUS);
     } catch {}
     console.info('[Kiosk] Offline play is off and the saved copy is removed');
 }
@@ -324,15 +328,41 @@ async function controlled(registration) {
     }
 }
 
-export function startOffline({ setting, active, onStatus }) {
-    const on = wanted(setting);
-    const supported = 'serviceWorker' in navigator && 'caches' in window;
-    if (!on) {
+function lastStatus() {
+    try {
+        const status = JSON.parse(localStorage.getItem(STATUS));
+        if (status?.state) {
+            return status;
+        }
+    } catch {}
+    return { state: 'saving', percent: null };
+}
+
+export function offlineStatus(setting) {
+    if (!wanted(setting)) {
+        return null;
+    }
+    return supported ? lastStatus() : { state: 'unavailable' };
+}
+
+export function startOffline({ setting, active, onStatus: show }) {
+    if (!wanted(setting)) {
         if (setting !== null && supported) {
             removeOffline().catch((error) => console.warn('[Kiosk] Could not remove the offline copy: ' + error));
         }
         return;
     }
+    let shown = lastStatus();
+    const onStatus = (status) => {
+        if (status.state === 'saving' && status.percent === null && shown.state === 'saving') {
+            return;
+        }
+        shown = status;
+        try {
+            localStorage.setItem(STATUS, JSON.stringify(status));
+        } catch {}
+        show(status);
+    };
     const unavailable = (reason) => {
         console.warn('[Kiosk] Offline play is not available in this browser: ' + reason);
         onStatus({ state: 'unavailable' });
@@ -343,9 +373,6 @@ export function startOffline({ setting, active, onStatus }) {
     }
 
     const run = async (registration) => {
-        if (navigator.serviceWorker.controller?.scriptURL !== WORKER.href) {
-            onStatus({ state: 'saving', percent: null });
-        }
         await controlled(registration);
         let result;
         while (!result) {
@@ -374,7 +401,6 @@ export function startOffline({ setting, active, onStatus }) {
                 if (lock) {
                     return run(registration);
                 }
-                onStatus({ state: 'saving', percent: null });
                 navigator.locks.request('kiosk-offline', () => run(registration));
             });
         },
