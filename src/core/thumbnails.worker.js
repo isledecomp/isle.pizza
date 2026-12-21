@@ -79,8 +79,7 @@ async function renderActors(wdbData, globalTextures, actorIndices) {
     renderer.camera.position.set(0.6, 0.9, 1.2);
     renderer.camera.lookAt([0, 0.7, 0]);
 
-    // Send portraits as rows become available instead of blocking the
-    // character picker until every actor has rendered.
+    // Show portraits in Memories as each batch becomes available.
     let result = {};
     for (const i of actorIndices) {
         try {

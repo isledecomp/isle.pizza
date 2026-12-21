@@ -128,7 +128,7 @@ window.addEventListener('error', function (event) {
 
 // A script download failure happens before preRun or onAbort can fire.
 document.querySelector('script[src*="/isle."]')?.addEventListener('error', () => {
-    signalCrash('Could not download the game engine', true);
+    engineLoaded('Could not download the game engine');
 });
 
 // Mount Svelte app

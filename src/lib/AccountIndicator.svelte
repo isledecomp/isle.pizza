@@ -4,11 +4,13 @@
     import multiplayer from './icons/more/multi.webp?inline';
     import editor from './icons/more/save.webp?inline';
     import memories from './icons/more/nick.webp?inline';
+    import latest from './icons/read-me/register.webp?inline';
 
     const links = [
         ['multiplayer', 'Multiplayer', 'Join an island or invite friends', multiplayer],
         ['save-editor', 'Save Editor', 'Edit players and saved games', editor],
-        ['latest-memories', 'Memories', 'Watch scenes or browse yours', memories]
+        ['latest-memories', 'Latest Memories', 'Watch scenes from other players', latest],
+        ['memories', "Nick Brick's Memories", 'Browse your own collection', memories]
     ];
     export const preloadImages = links.map(link => link[3]);
 </script>
@@ -32,7 +34,7 @@
     let confirmation = '';
     let busy = false;
     let error = '';
-    let failedImage = '';
+    let loadedImage = '';
 
     $: guest = $authSession?.user?.isAnonymous;
     $: name = guest ? 'Guest' : $authSession?.user?.name || 'Player';
@@ -107,30 +109,30 @@
         More
         <svg width="10" height="6" viewBox="0 0 10 6" aria-hidden="true"><path d="M1 1l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>
     </button>
-    {#if menu === 'nav'}
-        <div class="dropdown">
-            {#each links as [route, title, description, icon]}
-                <a href={pageUrl(route)} aria-current={$currentPage === route ? 'page' : undefined}
-                    onpointerenter={route === 'save-editor' ? prepareEditor : undefined}
-                    onfocus={route === 'save-editor' ? prepareEditor : undefined} onclick={() => menu = null}>
-                    <img src={icon} width="40" height="40" decoding="sync" alt="" />
-                    <span><strong>{title}</strong><small>{description}</small></span>
-                </a>
-            {/each}
-            {#if $currentPage !== 'main'}
-                <button class="menu-audio" aria-pressed={$soundEnabled} onclick={toggleInstallAudio}>
-                    {$soundEnabled ? 'Pause' : 'Play'} menu music
-                </button>
-            {/if}
-        </div>
-    {/if}
+    <div class="dropdown" hidden={menu !== 'nav'}>
+        {#each links as [route, title, description, icon]}
+            <a href={pageUrl(route)} aria-current={$currentPage === route ? 'page' : undefined}
+                onpointerenter={route === 'save-editor' ? prepareEditor : undefined}
+                onfocus={route === 'save-editor' ? prepareEditor : undefined} onclick={() => menu = null}>
+                <img src={icon} width="40" height="40" decoding="sync" alt="" />
+                <span><strong>{title}</strong><small>{description}</small></span>
+            </a>
+        {/each}
+        {#if $currentPage !== 'main'}
+            <button class="menu-audio" aria-pressed={$soundEnabled} onclick={toggleInstallAudio}>
+                {$soundEnabled ? 'Pause' : 'Play'} menu music
+            </button>
+        {/if}
+    </div>
     <button class="pill avatar" bind:this={accountButton} disabled={$authSession === undefined}
         aria-expanded={$authSession ? menu === 'account' : undefined}
         title={$authSession ? name : 'Sign in'} aria-label={$authSession ? name + (failed ? ', sync failed' : '') : 'Sign in'}
         onclick={() => $authSession ? menu = menu === 'account' ? null : 'account' : openDialog('signin')}>
-        {#if image && failedImage !== image}
-            <img src={image} alt="" crossorigin="anonymous" onerror={() => failedImage = image} />
-        {:else}
+        {#if image}
+            <img src={image} alt="" crossorigin="anonymous" hidden={loadedImage !== image}
+                onload={() => loadedImage = image} onerror={() => loadedImage = ''} />
+        {/if}
+        {#if !image || loadedImage !== image}
             <svg width="24" height="24" viewBox="0 0 32 32" fill="currentColor" aria-hidden="true">
                 <circle cx="16" cy="11" r="6"/>
                 <path d="M5 28a11 10 0 0 1 22 0"/>

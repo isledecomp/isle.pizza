@@ -9,7 +9,7 @@
     import { initMemories } from './core/memories.js';
     import { initCloudSync } from './core/cloud-sync.js';
     import { initAuth } from './core/auth.js';
-    import { initThumbnails } from './core/thumbnails.js';
+    import { initThumbnails, refreshLatestMemories } from './core/thumbnails.js';
     import { initPageMeta } from './core/page-meta.js';
     import { initSettings, refreshSettings } from './core/settings.js';
     import { characterIcons, loadCharacterIcons } from './core/character-icons.js';
@@ -107,7 +107,6 @@
 
     let settingsReady = false;
     let loadedIcons = false;
-    let startedThumbnails = false;
     function prepareEditor() {
         if (!settingsReady || $opfsDisabled || loadedIcons) return;
         loadedIcons = true;
@@ -118,13 +117,9 @@
         });
     }
     $: if (settingsReady && $currentPage === 'save-editor') prepareEditor();
-    $: if (!startedThumbnails && ['memories', 'latest-memories'].includes($currentPage)) {
-        startedThumbnails = true;
-        initThumbnails();
-    }
-
     initSettings().then(() => {
         settingsReady = true;
+        prepareEditor();
     });
     $: if ($currentPage === 'configure') refreshSettings();
 
@@ -184,6 +179,8 @@
         initMemories();
         initCloudSync();
         initAuth();
+        initThumbnails();
+        if ($currentPage !== 'latest-memories') refreshLatestMemories();
 
         // Setup global tooltip positioning
         setupTooltips();
@@ -269,9 +266,9 @@
         window.scrollTo(0, 0);
         tick().then(() => {
             const page = document.querySelector('.page-wrapper.active');
-            const heading = page?.querySelector('h1');
-            if (heading) heading.tabIndex = -1;
-            (heading || page?.querySelector('.page-back-button, #run-game-btn'))?.focus({ preventScroll: true });
+            const target = page?.querySelector('h1') ?? document.getElementById('main-container');
+            target.tabIndex = -1;
+            target.focus({ preventScroll: true });
         });
     }
 </script>

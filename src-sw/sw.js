@@ -6,25 +6,13 @@ workbox.setConfig({
 
 const { precacheAndRoute, cleanupOutdatedCaches, createHandlerBoundToURL } = workbox.precaching;
 const { registerRoute, NavigationRoute } = workbox.routing;
-const { Strategy, CacheFirst } = workbox.strategies;
+const { Strategy } = workbox.strategies;
 const { RangeRequestsPlugin } = workbox.rangeRequests;
 
 const precacheManifest = self.__WB_MANIFEST;
-// Keep the editor bundle revisioned, but only download it on demand or
-// when installing for offline use. The launcher never needs this file.
-const editorFile = precacheManifest.find(entry => entry.url === 'save-editor.bin');
-const editorCachePrefix = 'isle-editor-';
-const editorCacheName = editorCachePrefix + editorFile?.revision;
-const validEditorResponse = response =>
-    response.status === 200 && !response.headers.get('content-type')?.includes('text/html');
-precacheAndRoute(precacheManifest.filter(entry => entry !== editorFile));
-registerRoute(
-    ({ url }) => url.origin === self.location.origin && url.pathname === '/save-editor.bin',
-    new CacheFirst({
-        cacheName: editorCacheName,
-        plugins: [{ cacheWillUpdate: async ({ response }) => validEditorResponse(response) ? response : null }]
-    })
-);
+// Precache the editor with the rest of this build. Workbox bypasses the
+// HTTP cache for revisioned entries, including save-editor.bin.
+precacheAndRoute(precacheManifest);
 cleanupOutdatedCaches();
 
 registerRoute(new NavigationRoute(createHandlerBoundToURL('/index.html'), {
@@ -203,30 +191,13 @@ registerRoute(
 
 self.addEventListener('install', event => {
     event.waitUntil(retainPreviousGameFiles());
-    // Preserve offline editor access when upgrading an existing installation.
-    event.waitUntil((async () => {
-        const installed = await caches.match('/LEGO/data/WORLD.WDB', { ignoreVary: true });
-        if (installed && editorFile) {
-            const cache = await caches.open(editorCacheName);
-            if (!await cache.match('/save-editor.bin')) {
-                const response = await fetch('/save-editor.bin');
-                if (!validEditorResponse(response)) throw new Error('Save editor unavailable');
-                await cache.put('/save-editor.bin', response);
-            }
-        }
-    })());
     self.skipWaiting();
 });
 
-self.addEventListener('activate', event => {
+self.addEventListener('activate', () => {
     // Firefox can wait on a blocked game worker when claiming clients.
     // Keep that promise out of waitUntil so it cannot stall page requests.
     self.clients.claim();
-    event.waitUntil((async () => {
-        for (const name of await caches.keys()) {
-            if (name.startsWith(editorCachePrefix) && name !== editorCacheName) await caches.delete(name);
-        }
-    })());
 });
 
 self.addEventListener('message', (event) => {

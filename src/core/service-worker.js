@@ -40,6 +40,7 @@ export async function registerServiceWorker(onFirstControl) {
             if (!worker) throw new Error('Offline installation failed');
             const checkInstall = () => {
                 if (worker.state === 'redundant' && !registration.active) swRegistration.set(null);
+                if (worker.state === 'activated' && !navigator.serviceWorker.controller) checkCacheStatus();
                 if (worker.state === 'redundant' || worker.state === 'activated') {
                     worker.removeEventListener('statechange', checkInstall);
                 }
@@ -97,14 +98,20 @@ function handleServiceWorkerMessage(event) {
     }
 }
 
+// A force-reloaded page can bypass the current worker and still message it.
+function activeWorker() {
+    return navigator.serviceWorker?.controller ?? get(swRegistration)?.active;
+}
+
 function checkCacheStatus(error = null) {
-    if (!navigator.serviceWorker?.controller) return;
+    const worker = activeWorker();
+    if (!worker) return;
 
     installState.update(previous => ({
         ...previous, installed: false, missingFiles: [], missingGroups: null, error
     }));
 
-    navigator.serviceWorker.controller.postMessage({
+    worker.postMessage({
         action: 'check_cache_status',
         requestId: ++cacheRequestId,
         ...offlineFiles(get(settings))
@@ -117,12 +124,6 @@ export async function startInstall(missingFiles, language) {
 
     try {
         await requestPersistentStorage();
-        // A service-worker route caches editor assets independently of language.
-        const editor = await fetch('/save-editor.bin');
-        if (!editor.ok || editor.headers.get('content-type')?.includes('text/html')) {
-            throw new Error('Could not download the save editor');
-        }
-        await editor.arrayBuffer();
         downloaderWorker = new Worker(new URL('./downloader.worker.js', import.meta.url));
         downloaderWorker.onmessage = handleWorkerMessage;
         downloaderWorker.onerror = () => failInstall();
@@ -148,7 +149,7 @@ function failInstall(reason) {
 }
 
 export function startUninstall(language) {
-    navigator.serviceWorker.controller.postMessage({
+    activeWorker()?.postMessage({
         action: 'uninstall_language_pack',
         language
     });

@@ -88,7 +88,7 @@
                 </div>
             {/each}
         </div>
-    {:else if !entries.length && $latestMemoriesStatus === 'ready'}
+    {:else if $latestMemoriesCache?.length === 0}
         <p>No memories to watch yet.</p>
     {:else}
         <div class="feed-list">

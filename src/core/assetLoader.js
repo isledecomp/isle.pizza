@@ -8,7 +8,7 @@ let bundlePromise = null;
 
 async function loadBundle() {
   if (!bundlePromise) {
-    bundlePromise = fetch('/save-editor.bin').then(async (resp) => {
+    bundlePromise = fetch('/save-editor.bin', { cache: 'reload' }).then(async (resp) => {
       // A missing bundle may be served as the site's HTML fallback.
       if (!resp.ok || resp.headers.get('content-type')?.includes('text/html')) {
         throw new Error('Unable to download the save editor assets');
@@ -21,7 +21,7 @@ async function loadBundle() {
       bundleBuffer = buffer;
       dataOffset = 4 + indexLen;
     }).catch(error => {
-      // A failed hover prefetch must not poison the next visit.
+      // A failed prefetch must not poison the next visit.
       bundlePromise = null;
       throw error;
     });

@@ -32,7 +32,7 @@ let pendingActors = new Set();  // indices waiting to be rendered
  * Add charIndices to the render queue and flush if no worker is active.
  * Safe to call from any source at any time — indices are deduplicated.
  */
-export function enqueueActors(indices) {
+function enqueueActors(indices) {
     for (const i of indices) {
         if (!renderedActors.has(i)) pendingActors.add(i);
     }
@@ -64,7 +64,7 @@ export function initThumbnails() {
     });
 }
 
-// Fetch on entry to the feed. Keep the previous list visible during refreshes.
+// Warm the feed at startup and keep the previous list visible during refreshes.
 export async function refreshLatestMemories() {
     if (loadingFeed) return;
     loadingFeed = true;

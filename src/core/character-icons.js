@@ -1,4 +1,4 @@
-// Character icons for the Save Editor, loaded when the editor is first opened.
+// Warm the Save Editor portraits before the first visit.
 import { writable } from 'svelte/store';
 import { fetchBitmapAsURL } from './assetLoader.js';
 import { Actor } from './savegame/constants.js';
@@ -14,12 +14,16 @@ export async function loadCharacterIcons() {
         fetchBitmapAsURL(`${name}-selected`)
     ]));
 
-    await Promise.all(urls.map(async url => {
+    await Promise.all(urls.map(async (url, index) => {
         if (!url) return;
         const image = new Image();
         image.src = url;
-        loadedImages.push(image);
-        await image.decode().catch(() => {});
+        try {
+            await image.decode();
+            loadedImages.push(image);
+        } catch {
+            urls[index] = null;
+        }
     }));
 
     characterIcons.set({

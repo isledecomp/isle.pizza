@@ -42,8 +42,7 @@ self.onmessage = async (event) => {
                     }
                 }
                 await cachePromise;
-                // Some browsers can resolve put() without retaining the file.
-                // Check the key before moving on to the next large download.
+                // Verify storage before spending more bandwidth on the next file.
                 if (!(await cache.keys(request, { ignoreVary: true })).length) {
                     self.postMessage({ action: 'install_failed', reason: 'CacheWriteError' });
                     return;

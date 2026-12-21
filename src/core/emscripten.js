@@ -12,8 +12,8 @@ let progressUpdates = 0;
 // The launcher renders before the async WebAssembly download finishes.
 let notifyReady;
 const engineReady = new Promise(resolve => { notifyReady = resolve; });
-export function engineLoaded() {
-    notifyReady();
+export function engineLoaded(error) {
+    notifyReady(error);
 }
 
 export async function launchGame(multiplayer = null) {
