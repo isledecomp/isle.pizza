@@ -97,7 +97,6 @@
 
     function applyPreset(mode) {
         if (mode.label === 'Classic' && document.fullscreenElement) handleWindowModeChange('windowed');
-        if (mode === currentMode) return;
         settings.update(state => ({ ...state, ...mode.values }));
         persistChanges(Object.keys(mode.values));
     }
