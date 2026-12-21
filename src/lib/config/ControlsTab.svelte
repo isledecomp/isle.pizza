@@ -25,7 +25,7 @@
                         <select id="touch-type-select" name="Touch Scheme" disabled={opfsDisabled} bind:value={$settings['Touch Scheme']}>
                             <option value="0">Virtual Mouse</option>
                             <option value="1">Virtual Arrow Keys</option>
-                            <option value="2">Virtual Gamepad</option>
+                            <option value="2">Virtual Gamepad (Recommended)</option>
                         </select>
                     </div>
                 </div>
@@ -37,7 +37,7 @@
                     <SettingSwitch id="check-wasd" name="WASD" label="Navigate with WASD" disabled={opfsDisabled}
                         help="Switch from the arrow keys to W, A, S and D." />
                     <SettingSwitch id="check-active-in-bg" name="Active in Background" label="Active in background" disabled={opfsDisabled}
-                        help="Keep the game running when you switch tabs." />
+                        help="Keep playing when you click away from the game." />
                     <SettingSwitch id="check-system-cursors" name="System Cursors" label="Use system cursors" disabled={opfsDisabled}
                         help="Use your device’s mouse pointer in place of the original arrow and hourglass." />
                 </div>

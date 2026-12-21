@@ -13,7 +13,7 @@
         <div id="goodbye-popup">
             <img src="images/later.webp" alt="" width="88" height="110">
             <h2>See you later, Brickulator!</h2>
-            <p>Want to leave the game menu and visit the LEGO Island Wiki at legoisland.org?</p>
+            <p>Want to visit the LEGO Island Wiki before you go?</p>
             <button class="modal-action primary" onclick={stay}>Stay here</button>
             <a class="modal-action" href="https://legoisland.org">Visit the wiki <ExternalLinkIcon /></a>
         </div>

@@ -34,6 +34,7 @@ export const extraAssets = writable(null);
 
 let fields = null;
 let resolveReady;
+export let settingsLoaded = false;
 export const settingsReady = new Promise(resolve => { resolveReady = resolve; });
 
 function anisotropyOptions(maxAnisotropy) {
@@ -347,5 +348,6 @@ export async function initSettings() {
         }
     }
 
+    settingsLoaded = true;
     resolveReady();
 }

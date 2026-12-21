@@ -457,7 +457,7 @@ body {
     font-size: 0.85em;
     font-weight: bold;
     cursor: pointer;
-    transition: all 0.2s ease;
+    transition: border-color 0.2s, color 0.2s;
 }
 
 .preset-btn:hover {

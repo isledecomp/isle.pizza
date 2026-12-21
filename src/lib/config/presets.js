@@ -1,3 +1,5 @@
+import { EXTRAS, withLanguage } from '../../core/settings.js';
+
 // Approximate full install sizes, including files a player may already have.
 const baseMB = 550;
 export const extraMB = {
@@ -27,14 +29,13 @@ export function downloadMB(settings, { missingGroups, missingFiles }, options) {
     return size || null;
 }
 
-// Presets change presentation only. Keep language (including HD voices),
-// gameplay choices, camera, input bindings and the player's renderer.
+// Classic resets every extra. Modern adds restored audio and the available art and music.
 export function presets(assets) {
     const available = file => !assets || assets.includes(file);
     return [
         {
             label: 'Classic',
-            values: {
+            values: withLanguage({
                 'Original Aspect Ratio': '1',
                 'Original Resolution': '1',
                 'Island Quality': '2',
@@ -44,14 +45,12 @@ export function presets(assets) {
                 'Lighting Model': '0',
                 'Render Style': '1',
                 'System Cursors': false,
-                'Texture Loader': false,
-                'HD Music': false,
-                'Widescreen Backgrounds': false
-            }
+                ...Object.fromEntries(EXTRAS.map(name => [name, false]))
+            }, 'en')
         },
         {
             label: 'Modern',
-            values: {
+            values: withLanguage({
                 'Original Aspect Ratio': '0',
                 'Original Resolution': '0',
                 'Island Quality': '2',
@@ -64,7 +63,7 @@ export function presets(assets) {
                 'Texture Loader': true,
                 'HD Music': available('hdmusic.si'),
                 'Widescreen Backgrounds': available('widescreen.si')
-            }
+            }, 'eo')
         }
     ];
 }

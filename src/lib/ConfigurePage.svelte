@@ -16,7 +16,7 @@
     import AudioTab from './config/AudioTab.svelte';
     import ExtrasTab from './config/ExtrasTab.svelte';
     import { installState, pageSearch, opfsDisabled } from '../stores.js';
-    import { settings, settingsReady, settingsReadable, reloadSettings, saveSettings, withLanguage, extraAssets } from '../core/settings.js';
+    import { settings, settingsLoaded, settingsReady, settingsReadable, gameLanguages, reloadSettings, saveSettings, withLanguage, extraAssets } from '../core/settings.js';
     import { startInstall, startUninstall } from '../core/service-worker.js';
 
     import { replacePageOptions } from './replacePageOptions.js';
@@ -31,11 +31,12 @@
 
     const fullscreenSupported = !!document.documentElement.requestFullscreen;
     let windowMode = 'windowed';
-    let saveState = 'loading';
+    let saveState = settingsLoaded ? 'ready' : 'loading';
     let pendingSave;
+    let modes;
 
     // Wait before editing so a late file read can't overwrite the first choice.
-    settingsReady.then(() => { saveState = 'ready'; });
+    if (!settingsLoaded) settingsReady.then(() => { saveState = 'ready'; });
 
     $: controlsDisabled = $opfsDisabled || saveState === 'loading' || !$settingsReadable;
 
@@ -49,7 +50,11 @@
     $: activeTab = configTabs.find(tab => tab.id === params.get('tab')) ?? configTabs[0];
     $: section = params.get('section');
     $: openSection = section === 'none' || activeTab.sections.includes(section) ? section : activeTab.sections[0];
-    $: modes = presets($extraAssets);
+    $: {
+        // withLanguage also depends on the versions installed on this server.
+        $gameLanguages;
+        modes = presets($extraAssets);
+    }
     $: currentMode = modes.find(mode => matchesPreset($settings, mode));
 
     async function persistChanges() {
@@ -91,6 +96,7 @@
     }
 
     function applyPreset(mode) {
+        if (mode.label === 'Classic' && document.fullscreenElement) handleWindowModeChange('windowed');
         if (mode === currentMode) return;
         settings.update(state => ({ ...state, ...mode.values }));
         persistChanges();
@@ -122,18 +128,19 @@
             <img src="images/shark.webp" alt="LEGO Island Shark and Brickster">
         </div>
         <div class="config-main">
-            <div class="config-presets">
-                {#each modes as mode}
-                    <button type="button" class="preset-btn" aria-label="{mode.label} Mode" aria-pressed={currentMode === mode}
-                        disabled={controlsDisabled || $installState.installing} onclick={() => applyPreset(mode)}>
-                        {mode.label}&nbsp;Mode
-                    </button>
-                {/each}
-            </div>
             {#if !$opfsDisabled && saveState !== 'loading' && !$settingsReadable}
                 <div role="alert">Couldn’t load settings. <button type="button" class="preset-btn" onclick={retryLoad}>Retry</button></div>
             {:else if saveState === 'error'}
                 <div role="alert">Couldn’t save settings. <button type="button" class="preset-btn" onclick={persistChanges}>Retry</button></div>
+            {:else}
+                <div class="config-presets">
+                    {#each modes as mode}
+                        <button type="button" class="preset-btn" aria-label="{mode.label} Mode" aria-pressed={currentMode === mode}
+                            disabled={controlsDisabled || $installState.installing} onclick={() => applyPreset(mode)}>
+                            {mode.label}&nbsp;Mode
+                        </button>
+                    {/each}
+                </div>
             {/if}
             <div class="config-tabs">
                 <div class="config-tab-buttons">
@@ -187,7 +194,7 @@
     }
 
     .preset-btn[aria-pressed="true"] { border-color: var(--color-border-light); }
-    [role="alert"] { margin-bottom: 12px; color: #ffaca4; font-size: 14px; }
+    [role="alert"] { margin-bottom: 15px; color: #ffaca4; font-size: 14px; }
     [role="alert"] .preset-btn { font-size: 13px; line-height: 14px; }
 
     /* Extend the touch area into the padding above and below the presets. */

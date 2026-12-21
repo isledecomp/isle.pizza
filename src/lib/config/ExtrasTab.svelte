@@ -3,7 +3,7 @@
     import ConfigSection from './ConfigSection.svelte';
     import SettingSwitch from './SettingSwitch.svelte';
     import { offlineMB, downloadMB } from './presets.js';
-    import { installState, swRegistration } from '../../stores.js';
+    import { installState, swRegistration, opfsDisabled as storageUnavailable } from '../../stores.js';
     import { settings, gameLanguages, withLanguage, extraAssets } from '../../core/settings.js';
 
     export let opfsDisabled;
@@ -38,7 +38,7 @@
             {#each options as option}
                 {@const audio = option.name === 'HD Audio'}
                 {@const locked = audio ? hdAudioLocked : option.file && $extraAssets && !$extraAssets.includes(option.file)}
-                {@const reason = audio && $settings['HD Audio'] ? 'This server only has the HD Audio version.' : 'Unavailable on this server.'}
+                {@const reason = audio && $settings['HD Audio'] ? 'This server only has the HD Audio version.' : `This server doesn't have the ${option.label ?? option.name} files.`}
                 <SettingSwitch id={option.id} name={option.name} label={option.label ?? option.name}
                     help={locked ? option.help + ' ' + reason : option.help}
                     experimental={option.experimental} disabled={disabled || !!locked} />
@@ -55,6 +55,9 @@
                     <p>Downloading game files…</p>
                 {:else}
                     <p>Install the game and selected extras for offline play (about {size}&nbsp;MB).</p>
+                    {#if !$installState.error && $storageUnavailable}
+                        <p class="offline-note">Private windows may limit storage or clear downloads when you close them.</p>
+                    {/if}
                     {#if $installState.error}
                         <p role="alert">{$installState.error}</p>
                     {/if}
