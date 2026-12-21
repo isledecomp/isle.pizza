@@ -23,18 +23,18 @@ const scripts = [
 ].map((name) => '/LEGO/Scripts/' + name);
 
 const textures = [
-    'bank01', 'beach', 'black', 'bowtie', 'brela_01', 'bth1chst', 'bth2chst', 'capch', 'capdb', 'capjs', 'capmd',
-    'caprc', 'cave_24x', 'caverocx', 'caverokx', 'cheker01', 'construct', 'copchest', 'dbfrfn', 'doctor', 'dogface',
-    'dummy', 'e', 'flowers', 'fruit', 'gasroad', 'gdface', 'g', 'grassx', 'infochst', 'infoface', 'jailpad',
-    'jfrnt', 'jsfrnt4', 'jsfrnt', 'jside', 'jswnsh5', 'jswnsh', 'l6', 'l', 'mamachst', 'mamaface', 'mamamap',
-    'mech', 'medic01', 'mitesx', 'mustache', 'nickchst', 'nickface', 'nickmap', 'nopizza', 'norachst', 'noraface',
-    'noramap', 'nwcurve', 'octan01', 'octsq01', 'o', 'papachst', 'papaface', 'papamap', 'pebblesx', 'pepperha',
-    'peppizza', 'peppmap', 'peprchst', 'peprface', 'pianokys', 'pizcurve', 'pizza01', 'pizza', 'polbar01',
-    'polbla01', 'polkadot', 'polwhi01', 'postchst', 'post', 'rac1chst', 'rac2chst', 'radar', 'raddis01', 'rcback',
-    'rc-butn', 'rcfrnt5', 'rcfrnt6', 'rcfrnt7', 'rcfrnt', 'rcside1', 'rcside2', 'rcside3', 'rctail', 'redskul',
-    'relrel01', 'road1way', 'road3wa2', 'road3wa3', 'road3way', 'road4way', 'roadstr8', 'rockx', 'roofpiz',
-    'sandredx', 'se_curve', 'shftchst', 'shftface2', 'shftface', 'shldwn02', 'skull', 'smile', 'smileshd',
-    'supr2_01', 'tightcrv', 'unkchst', 'val_02', 'vest', 'water2x', 'w_curve', 'wnbars', 'woman', 'womanshd'
+    'bank01', 'banner', 'beach', 'bowtie', 'brela_01', 'bth1chst', 'bth2chst', 'capch', 'capdb', 'capjs', 'capmd',
+    'caprc', 'cave_24x', 'caverocx', 'caverokx', 'checkdn', 'cheker01', 'construct', 'copchest', 'doctor', 'donut',
+    'duncovr', 'e', 'finish', 'flowers', 'fruit', 'gasroad', 'g', 'grassx', 'info0000', 'infochst', 'jailpad',
+    'jfrnt', 'jsfrnt3', 'jsfrnt4', 'jside', 'jswnsh5', 'jswnsh6', 'l', 'mamachst', 'mamamap', 'mech', 'medic01',
+    'mitesx', 'nickchst', 'nickmap', 'norachst', 'noramap', 'nwcurve', 'octan01', 'octsq01', 'o', 'papachst',
+    'papamap', 'pebblesx', 'pepperha', 'peppizza', 'peppmap', 'peprchst', 'pianokys', 'pizcurve', 'pizza01', 'pizza',
+    'polbar01', 'polbar02', 'polbla01', 'polkadot', 'polwhi01', 'postchst', 'post', 'question', 'rac1chst',
+    'rac2chst', 'radar', 'raddis01', 'rc-butn', 'rcfrnt5', 'rcfrnt6', 'rcfrnt7', 'rcside1', 'rcside2', 'rcside3',
+    'redskul', 'relrel01', 'road1way', 'road3wa2', 'road3wa3', 'road3way', 'road4way', 'roadstr8', 'rock07', 'rock08',
+    'rock', 'rockrd3b', 'rockrd3', 'rockrd4', 'rockx', 'roofpiz', 'rope2', 'sandredx', 'se_curve', 'shftchst',
+    'shift000', 'shldwn02', 'skull', 'supr2_01', 'tightcrv', 'towrtop', 'unkchst', 'val_02', 'vest', 'water2x',
+    'w_curve', 'wnbars'
 ].map((name) => `/LEGO/textures/${name}.gif.bmp`);
 
 function filesFor(mode) {
