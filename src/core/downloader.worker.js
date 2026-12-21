@@ -42,13 +42,18 @@ self.onmessage = async (event) => {
                     }
                 }
                 await cachePromise;
+                // Verify storage before spending more bandwidth on the next file.
+                if (!(await cache.keys(request, { ignoreVary: true })).length) {
+                    self.postMessage({ action: 'install_failed', reason: 'CacheWriteError' });
+                    return;
+                }
                 filesDownloaded++;
             }
 
             self.postMessage({ action: 'install_complete', success: true });
         } catch (error) {
             console.error("Download worker error:", error);
-            self.postMessage({ action: 'install_failed', error: error.message });
+            self.postMessage({ action: 'install_failed', reason: error.name });
         }
     }
 };

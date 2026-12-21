@@ -68,18 +68,19 @@
 
 <div id="top-content">
     <div class="video-container">
-        <img id="install-video" width="300" height="300" fetchpriority="high" src="images/install.webp" alt="Install Game">
-        <span
+        <img id="install-video" width="300" height="300" fetchpriority="high"
+            src="images/install.webp" alt="">
+        <button
+            type="button"
             id="sound-toggle-emoji"
             data-nosnippet
-            title={$soundEnabled ? 'Pause Audio' : 'Play Audio'}
+            title={$soundEnabled ? 'Pause menu music' : 'Play menu music'}
+            aria-label="Menu music"
+            aria-pressed={$soundEnabled}
             onclick={toggleInstallAudio}
-            role="button"
-            tabindex="0"
-            onkeydown={(e) => e.key === 'Enter' && toggleInstallAudio()}
         >
             {$soundEnabled ? '🔊' : '🔇'}
-        </span>
+        </button>
     </div>
     <button type="button" class="img-button" onclick={handleLogoClick}>
         <img

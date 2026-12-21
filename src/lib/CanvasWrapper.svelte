@@ -1,10 +1,10 @@
 <script>
-    // Canvas wrapper for the Emscripten game
+    import { launchStatus } from '../stores.js';
 </script>
 
 <div id="canvas-wrapper">
     <div id="loading-gif-overlay">
-        <img src="images/cdspin.gif" alt="Loading game...">
+        <img src="images/cdspin.gif" alt="">
         <div class="quote-block" data-nosnippet>
             <p class="quote-text">"Whoops! You have to put the CD in your computer"</p>
             <p class="quote-attribution">- The Infomaniac (1997)</p>
@@ -15,14 +15,21 @@
             <p>This amazing LEGO Island adventure is now streaming directly from... well, from a really, really big
                 digital box of bricks! Keep an eye on the status below!</p>
         </div>
-        <div id="emscripten-status-message" class="status-message-bar" data-nosnippet>
-            Loading LEGO® Island... please wait! <code>0%</code>
+        <div id="emscripten-status-message" class="status-message-bar" role="status" data-nosnippet>
+            {$launchStatus.label}
+            {#if $launchStatus.progress != null}<code>{Math.round($launchStatus.progress)}%</code>{/if}
         </div>
     </div>
-    <canvas id="canvas" oncontextmenu={(e) => e.preventDefault()} tabindex="-1"></canvas>
+    <canvas id="canvas" aria-label="LEGO Island" oncontextmenu={(e) => e.preventDefault()} tabindex="-1"></canvas>
 </div>
 
 <style>
+img {
+    height: min(32dvh, 240px);
+    max-width: 100%;
+    object-fit: contain;
+}
+
 .quote-block {
     max-width: 80%;
     text-align: center;
@@ -30,7 +37,7 @@
 }
 
 .quote-block .quote-text {
-    font-size: 0.5rem;
+    font-size: 14px;
     color: var(--color-text-light);
     margin-bottom: 10px;
     font-style: italic;
@@ -38,7 +45,7 @@
 }
 
 .quote-block .quote-attribution {
-    font-size: 0.4rem;
+    font-size: 12px;
     color: var(--color-text-medium);
     text-align: right;
 }
@@ -48,7 +55,7 @@
     padding: 10px 15px;
     max-width: 280px;
     width: 80%;
-    font-size: 0.8em;
+    font-size: 14px;
     color: #b0b0b0;
     line-height: 1.5;
     text-align: center;
@@ -72,7 +79,7 @@
     background-color: var(--color-bg-input);
     color: var(--color-text-medium);
     font-family: 'Consolas', 'Menlo', 'Courier New', Courier, monospace;
-    font-size: 0.75em;
+    font-size: 13px;
     border-radius: 4px;
     text-align: center;
     line-height: 1.4;
@@ -81,6 +88,7 @@
 }
 
 .status-message-bar :global(code) {
+    font-size: inherit;
     color: var(--color-primary);
     background-color: var(--color-bg-panel);
     padding: 1px 5px;
@@ -91,14 +99,12 @@
 @media (max-width: 768px) {
     .loading-info-text {
         max-width: 90%;
-        font-size: 0.75em;
     }
 }
 
 @media (max-width: 480px) {
     .loading-info-text {
         max-width: 95%;
-        font-size: 0.7em;
         margin-top: 10px;
         padding-top: 10px;
     }

@@ -72,6 +72,10 @@ function getInitialState() {
 const initial = getInitialState();
 
 export const currentPage = writable(initial.page);
+export const canGoBack = writable(false);
+export const pageSearch = writable(typeof window === 'undefined' ? '' : window.location.search);
+export const startingGame = writable(false);
+export const launchStatus = writable({ label: 'Starting LEGO® Island…', progress: null });
 export const multiplayerRoom = writable(initial.room);
 // Set on startup if the initial URL had an invalid room
 export const initialInvalidRoom = initial.invalidRoom || false;
@@ -94,14 +98,15 @@ export const soundEnabled = writable(false);
 // Popup visibility
 export const showUpdatePopup = writable(false);
 export const showGoodbyePopup = writable(false);
-export const goodbyeProgress = writable(0);
 
 // Install state
 export const installState = writable({
     installed: false,
     installing: false,
     progress: 0,
-    missingFiles: []
+    missingFiles: [],
+    missingGroups: null,
+    error: null
 });
 
 // Config toast
@@ -130,8 +135,8 @@ export const allowCustomize = writable(true);
 // Values: null (no session), 'connected', 'reconnecting', 'failed'
 export const connectionStatus = writable(null);
 
-// Service worker registration
-export const swRegistration = writable(null);
+// undefined while checking, null if offline play is unavailable
+export const swRegistration = writable(undefined);
 
 // OPFS availability
 export const opfsDisabled = writable(false);
@@ -139,8 +144,7 @@ export const opfsDisabled = writable(false);
 // Multiplayer availability
 export const multiplayerDisabled = writable(false);
 
-// Bumped when cloud sync writes config/saves from the server
-export const configVersion = writable(0);
+// Bumped when cloud sync writes saves from the server
 export const savesVersion = writable(0);
 
 // Animation state pushed from C++ backend (reactive, always current)

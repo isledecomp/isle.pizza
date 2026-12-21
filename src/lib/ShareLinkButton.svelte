@@ -1,10 +1,13 @@
 <script>
     import { onDestroy } from 'svelte';
+    import CopyLinkModal from './CopyLinkModal.svelte';
+    import { shareLink } from './shareLink.js';
 
     export let url;
     export let shareText = '';
     export let compact = false;
 
+    let manualCopy = false;
     let feedback = '';
     let feedbackTimeout = null;
 
@@ -15,19 +18,10 @@
     }
 
     async function handleShare() {
-        if (navigator.share && matchMedia('(pointer: coarse)').matches) {
-            try {
-                const data = { url };
-                if (shareText) data.text = shareText;
-                await navigator.share(data);
-                showFeedback('Shared!');
-            } catch { /* user cancelled */ }
-        } else {
-            try {
-                await navigator.clipboard.writeText(url);
-                showFeedback('Copied!');
-            } catch { /* ignore */ }
-        }
+        const result = await shareLink(url, shareText);
+        if (result === 'shared') showFeedback('Shared!');
+        if (result === 'copied') showFeedback('Copied!');
+        if (result === 'manual') manualCopy = true;
     }
 
     onDestroy(() => clearTimeout(feedbackTimeout));
@@ -40,7 +34,7 @@
         Copied!
     </span>
     <!-- Visible content overlaid -->
-    <span class="share-visible">
+    <span class="share-visible" aria-live="polite">
         {#if feedback}
             <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
                 <polyline points="20 6 9 17 4 12"/>
@@ -55,6 +49,10 @@
         {/if}
     </span>
 </button>
+
+{#if manualCopy}
+    <CopyLinkModal {url} onClose={() => manualCopy = false} />
+{/if}
 
 <style>
     .share-link-btn {
@@ -109,6 +107,5 @@
 
     .share-link-btn.compact {
         padding: 3px 8px;
-        font-size: 0.7em;
     }
 </style>

@@ -1,13 +1,17 @@
 <script>
     import { gameCrashed } from '../stores.js';
 
+    function focusRetry(button) {
+        button.focus({ preventScroll: true });
+    }
+
     function reload() {
         window.location.reload();
     }
 </script>
 
 {#if $gameCrashed}
-<div class="crash-overlay">
+<div class="crash-overlay" role="alert">
     <div class="crash-card">
         <img src="images/callfail.webp" alt="Crash" class="crash-image" width="150" height="187">
         <div class="crash-body">
@@ -21,7 +25,7 @@
                 <h2 class="crash-title">Uh oh! The game crashed.</h2>
                 <p class="crash-message">Sorry about that! Something went wrong and LEGO Island had to stop. You can try reloading the page to get back to the action.</p>
             {/if}
-            <button class="crash-reload-btn" onclick={reload}>Reload Page</button>
+            <button use:focusRetry class="crash-reload-btn" onclick={reload}>Reload and try again</button>
             <p class="crash-report">If this keeps happening, please <a href="https://github.com/isledecomp/isle-portable/issues" target="_blank" rel="noopener noreferrer">report the issue</a> so we can fix it.</p>
         </div>
     </div>
@@ -56,6 +60,9 @@
     border-radius: 16px;
     padding: 32px 28px;
     max-width: 360px;
+    max-height: 100%;
+    box-sizing: border-box;
+    overflow: auto;
     width: 100%;
     display: flex;
     flex-direction: column;
@@ -156,4 +163,5 @@
         font-size: 0.85em;
     }
 }
+@media (max-height: 480px) { .crash-image { display: none; } }
 </style>

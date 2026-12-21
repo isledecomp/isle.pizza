@@ -7,15 +7,16 @@ workbox.setConfig({
 const { precacheAndRoute, cleanupOutdatedCaches, createHandlerBoundToURL } = workbox.precaching;
 const { registerRoute, NavigationRoute } = workbox.routing;
 const { Strategy } = workbox.strategies;
-const { CacheableResponsePlugin } = workbox.cacheableResponse;
 const { RangeRequestsPlugin } = workbox.rangeRequests;
 
 const precacheManifest = self.__WB_MANIFEST;
+// Precache the editor with the rest of this build. Workbox bypasses the
+// HTTP cache for revisioned entries, including save-editor.bin.
 precacheAndRoute(precacheManifest);
 cleanupOutdatedCaches();
 
 registerRoute(new NavigationRoute(createHandlerBoundToURL('/index.html'), {
-    allowlist: [/^\/(read-me|configure|free-stuff|save-editor|multiplayer)$/],
+    allowlist: [/^\/(read-me|configure|free-stuff|save-editor|multiplayer)(?:\?.*)?$/],
 }));
 
 const retiredGameFilesCacheName = 'isle-retired-game-files';
@@ -149,10 +150,9 @@ async function uninstallLanguagePack(language, client) {
     }
 }
 
-async function checkCacheStatus(language, hdTextures, siFiles, client) {
+async function checkCacheStatus(language, hdTextures, siFiles, client, requestId) {
     const cacheName = getLanguageCacheName(language);
-    const cache = await caches.open(cacheName);
-    const requests = await cache.keys();
+    const requests = await caches.has(cacheName) ? await (await caches.open(cacheName)).keys() : [];
     const cachedUrls = new Set(requests.map(req => {
         const url = new URL(req.url);
         return url.pathname + url.search;
@@ -166,11 +166,21 @@ async function checkCacheStatus(language, hdTextures, siFiles, client) {
     }
     const missingFiles = requiredFiles.map(offlinePath).filter(file => !cachedUrls.has(file));
 
+    // Only entire groups have size estimates. File counts aren't proportional
+    // to bytes, particularly for game scripts with embedded audio and video.
+    function missingGroup(files) {
+        const count = files.filter(file => missingFiles.includes(offlinePath(file))).length;
+        if (count === 0) return 'none';
+        return count === files.length ? 'all' : 'partial';
+    }
+
     client.postMessage({
         action: 'cache_status',
+        requestId,
         isInstalled: missingFiles.length === 0,
-        missingFiles: missingFiles,
-        language: language
+        missingFiles,
+        missingGroups: { game: missingGroup(gameFiles), textures: missingGroup(textureFiles) },
+        language
     });
 }
 
@@ -185,6 +195,8 @@ self.addEventListener('install', event => {
 });
 
 self.addEventListener('activate', () => {
+    // Firefox can wait on a blocked game worker when claiming clients.
+    // Keep that promise out of waitUntil so it cannot stall page requests.
     self.clients.claim();
 });
 
@@ -192,10 +204,10 @@ self.addEventListener('message', (event) => {
     if (event.data && event.data.action) {
         switch (event.data.action) {
             case 'uninstall_language_pack':
-                uninstallLanguagePack(event.data.language, event.source);
+                event.waitUntil(uninstallLanguagePack(event.data.language, event.source));
                 break;
             case 'check_cache_status':
-                checkCacheStatus(event.data.language, event.data.hdTextures, event.data.siFiles, event.source);
+                event.waitUntil(checkCacheStatus(event.data.language, event.data.hdTextures, event.data.siFiles, event.source, event.data.requestId));
                 break;
         }
     }

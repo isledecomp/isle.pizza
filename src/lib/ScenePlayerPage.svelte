@@ -3,7 +3,7 @@
     import { currentPage, scenePlayerEventId, scenePlayerData, memoryCompletions } from '../stores.js';
     import { AnimationTitles, AnimationObjectIds } from './multiplayer/animationCatalog.js';
     import { ActorDisplayNames } from '../core/savegame/actorConstants.js';
-    import { navigateTo, encodeSceneData, formatDateTime } from '../core/navigation.js';
+    import { encodeSceneData, formatDateTime } from '../core/navigation.js';
     import { setPageMeta } from '../core/page-meta.js';
     import { pageTitle } from '../core/page-titles.js';
     import { API_URL } from '../core/config.js';
@@ -35,15 +35,15 @@
     let muted = false;
     let ready = false;
     let canvasEl;
-    let progressBarEl;
+    let sizeObserver;
     let tickRaf = null;
     let loadGeneration = 0; // guard against stale async callbacks
-    let seeking = false;
+    let seekPointerId = null;
     let wasPlayingBeforeSeek = false;
     let audioBlocked = false;
 
     $: if ($currentPage === 'scene-player') {
-        startLoad();
+        loadScene($scenePlayerEventId, $scenePlayerData);
     }
 
     $: if ($currentPage !== 'scene-player') {
@@ -54,6 +54,9 @@
 
     function cleanup() {
         loadGeneration++;
+        seekPointerId = null;
+        sizeObserver?.disconnect();
+        sizeObserver = null;
         if (tickRaf) { cancelAnimationFrame(tickRaf); tickRaf = null; }
         phonemePlayer?.dispose();
         audioPlayer?.dispose();
@@ -74,15 +77,40 @@
         audioBlocked = false;
     }
 
-    function startLoad() {
-        // Guard: don't load if we have no scene data yet (stores may not be set)
-        if (!$scenePlayerEventId && !$scenePlayerData) return;
-        loadScene();
+    const invalid = {
+        title: 'Part of this memory link is missing',
+        message: 'Ask the player who shared it to send you the whole link.'
+    };
+    const unavailable = {
+        title: 'We couldn’t find this memory',
+        message: 'It may have been deleted. You can still explore Nick Brick’s Memories or make new ones with friends!'
+    };
+    const offline = {
+        title: 'We couldn’t load this memory',
+        message: 'Give it another try in a moment. If the island still won’t load, check your connection.',
+        retry: true
+    };
+    const webgl = {
+        title: 'We couldn’t start the 3D player',
+        message: 'You’ll need WebGL to watch this memory. Try turning on graphics acceleration or opening the link in another browser.',
+        retry: true
+    };
+    const playback = {
+        title: 'We couldn’t play this scene',
+        message: 'Give it another try. If this scene still won’t play, you can pick another one from Nick Brick’s Memories.',
+        retry: true
+    };
+
+    function showError(problem) {
+        cleanup();
+        error = problem;
+        loading = false;
     }
 
-    async function loadScene() {
+    async function loadScene(eventId, data) {
         cleanup();
-        const gen = ++loadGeneration;
+        const gen = loadGeneration;
+        let failure = offline;
         loading = true;
         error = null;
         animIndex = null;
@@ -94,10 +122,13 @@
             let record = null;
 
             loadedFromServer = false;
-            if ($scenePlayerData) {
+            if (data) {
                 // Support both long keys (legacy) and short keys (new compact format)
-                const d = $scenePlayerData;
+                const d = data;
                 const rawParts = d.participants ?? d.p ?? [];
+                if (!Array.isArray(rawParts) || rawParts.some(p => !p || typeof (p.n ?? p.displayName) !== 'string' || !Number.isInteger(p.c ?? p.charIndex))) {
+                    return showError(invalid);
+                }
                 record = {
                     animIndex: d.animIndex ?? d.a,
                     participants: rawParts.map(p => ({
@@ -107,26 +138,24 @@
                     language: d.language ?? d.l,
                     t: d.t
                 };
-            } else if ($scenePlayerEventId) {
-                const local = ($memoryCompletions || []).find(c => c.eventId === $scenePlayerEventId);
+            } else if (eventId) {
+                const local = ($memoryCompletions || []).find(c => c.eventId === eventId);
                 if (local) {
                     record = { animIndex: local.animIndex, participants: local.participants, language: local.language, t: local.t };
                 } else {
-                    const res = await fetch(`${API_URL}/api/memory/${encodeURIComponent($scenePlayerEventId)}`);
+                    const res = await fetch(`${API_URL}/api/memory/${encodeURIComponent(eventId)}`);
                     if (gen !== loadGeneration) return;
-                    if (res.ok) {
-                        const data = await res.json();
-                        record = { animIndex: data.animIndex, participants: data.participants, language: data.language, t: data.completedAt };
-                        loadedFromServer = true;
+                    if (!res.ok) {
+                        return showError(res.status === 404 ? unavailable : res.status === 400 ? invalid : offline);
                     }
+                    const result = await res.json();
+                    if (gen !== loadGeneration) return;
+                    record = { animIndex: result.animIndex, participants: result.participants, language: result.language, t: result.completedAt };
+                    loadedFromServer = true;
                 }
             }
 
-            if (!record || record.animIndex == null) {
-                error = 'Memory not found';
-                loading = false;
-                return;
-            }
+            if (!Number.isInteger(record?.animIndex)) return showError(invalid);
 
             animIndex = record.animIndex;
             participants = record.participants || [];
@@ -138,11 +167,7 @@
             // Step 2: Derive world slot and objectId
             const { worldSlot } = decodeAnimIndex(animIndex);
             const objectId = AnimationObjectIds[animIndex];
-            if (objectId == null) {
-                error = 'Unknown animation';
-                loading = false;
-                return;
-            }
+            if (objectId == null) return showError(invalid);
 
             // Step 3: Load SI and WDB in parallel
             const [siReader, wdbData] = await Promise.all([
@@ -154,19 +179,12 @@
             // Step 4: Read the composite object from SI
             const siObject = await siReader.readObjectWithData(objectId);
             if (gen !== loadGeneration) return;
-            if (!siObject) {
-                error = 'Animation data not found in SI file';
-                loading = false;
-                return;
-            }
+            if (!siObject) return showError(playback);
 
             // Step 5: Parse into SceneAnimData
+            failure = playback;
             const sceneData = parseComposite(siObject);
-            if (!sceneData) {
-                error = 'Failed to parse animation data';
-                loading = false;
-                return;
-            }
+            if (!sceneData) return showError(playback);
 
             duration = sceneData.duration;
 
@@ -178,13 +196,30 @@
             if (gen !== loadGeneration || !canvasEl) return;
 
             // Step 7: Initialize renderer
+            failure = webgl;
             renderer = new ScenePlayerRenderer(canvasEl);
+            failure = playback;
             renderer.loadScene(sceneData, participants, wdbData);
+            sizeObserver = new ResizeObserver(([entry]) => {
+                if (gen !== loadGeneration || !renderer) return;
+                const { width, height } = entry.contentRect;
+                if (width < 1 || height < 1) return;
+                try {
+                    renderer.resize(Math.round(width), Math.round(height));
+                    renderer.glRenderer.render({ scene: renderer.scene, camera: renderer.camera });
+                } catch (e) {
+                    console.error('[ScenePlayer] Resize failed:', e);
+                    showError(playback);
+                }
+            });
+            sizeObserver.observe(canvasEl.parentElement);
 
             // Step 8: Initialize audio
             audioPlayer = new SceneAudioPlayer();
             await audioPlayer.init(sceneData.audioTracks);
             if (gen !== loadGeneration) return;
+
+            audioPlayer.muted = muted;
 
             // Extend duration if audio extends beyond animation
             const audioEnd = audioPlayer.maxEndTime;
@@ -212,21 +247,30 @@
 
         } catch (e) {
             console.error('[ScenePlayer] Load failed:', e);
-            if (gen === loadGeneration) {
-                error = e.message || 'Failed to load scene';
-                loading = false;
-            }
+            if (gen === loadGeneration) showError(failure);
         }
     }
 
     async function doPlay() {
         if (!renderer) return;
-        playing = true;
-        elapsed = 0;
-        renderer.resetPlayback();
-        renderer.play();
-        await audioPlayer?.resume();
-        startTick();
+        const gen = loadGeneration;
+        try {
+            if (renderer.finished) {
+                renderer.resetPlayback();
+                elapsed = 0;
+                audioPlayer?.stop();
+                phonemePlayer?.stop();
+            }
+            playing = true;
+            renderer.play();
+            await audioPlayer?.resume();
+            if (gen === loadGeneration && playing) startTick();
+        } catch (e) {
+            // The user may have left the scene while its audio was resuming.
+            if (gen !== loadGeneration) return;
+            console.error('[ScenePlayer] Playback failed:', e);
+            showError(playback);
+        }
     }
 
     function handleOverlayClick() {
@@ -242,17 +286,7 @@
             renderer.pause();
             audioPlayer?.pause();
         } else {
-            // If finished, restart from beginning
-            if (renderer.finished) {
-                renderer.resetPlayback();
-                elapsed = 0;
-                audioPlayer?.stop();
-                phonemePlayer?.stop();
-            }
-            playing = true;
-            renderer.play();
-            audioPlayer?.resume();
-            startTick();
+            doPlay();
         }
     }
 
@@ -279,51 +313,36 @@
         tickRaf = requestAnimationFrame(tick);
     }
 
-    function onProgressPointerDown(e) {
-        if (!renderer || !ready) return;
-        e.preventDefault();
-
-        seeking = true;
+    function beginSeek(event) {
+        if (!renderer || !ready || seekPointerId !== null || event.button !== 0) return;
+        event.preventDefault();
+        seekPointerId = event.pointerId;
+        event.currentTarget.setPointerCapture(seekPointerId);
         wasPlayingBeforeSeek = playing;
-
-        if (playing) {
-            playing = false;
-            renderer.pause();
-        }
-        audioPlayer?.pause();
-
-        seekToPosition(e);
-        progressBarEl.setPointerCapture(e.pointerId);
+        if (playing) togglePlay();
+        seekAtPointer(event);
     }
 
-    function onProgressPointerMove(e) {
-        if (!seeking) return;
-        seekToPosition(e);
+    function seekAtPointer(event) {
+        if (event.pointerId !== seekPointerId) return;
+        const { left, width } = event.currentTarget.getBoundingClientRect();
+        if (width > 0) seek(Math.max(0, Math.min(1, (event.clientX - left) / width)) * duration);
     }
 
-    function onProgressPointerUp(e) {
-        if (!seeking) return;
-        seeking = false;
+    function seek(time) {
+        if (!renderer || !ready) return;
+        elapsed = time;
+        renderer.seek(elapsed);
+        phonemePlayer?.seek(elapsed);
+        if (seekPointerId === null) audioPlayer?.seek(elapsed);
+    }
 
-        seekToPosition(e);
+    function endSeek(event) {
+        if (event.pointerId !== seekPointerId) return;
+        if (event.type === 'pointerup') seekAtPointer(event);
+        seekPointerId = null;
         audioPlayer?.seek(elapsed);
-
-        if (wasPlayingBeforeSeek && !renderer.finished) {
-            playing = true;
-            renderer.play();
-            audioPlayer?.resume();
-            startTick();
-        }
-    }
-
-    function seekToPosition(e) {
-        const rect = progressBarEl.getBoundingClientRect();
-        const fraction = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
-        const seekTime = fraction * duration;
-
-        renderer.seek(seekTime);
-        phonemePlayer?.seek(seekTime);
-        elapsed = seekTime;
+        if (wasPlayingBeforeSeek && !renderer.finished) togglePlay();
     }
 
     function toggleMute() {
@@ -344,14 +363,14 @@
             c => c.eventId === $scenePlayerEventId && c.synced
         ));
 
-    $: shareUrl = animIndex != null
+    $: shareUrl = animIndex != null && !error
         ? (serverAvailable && $scenePlayerEventId
             ? `${window.location.origin}/memory/${$scenePlayerEventId}`
             : `${window.location.origin}/scene/${encodeSceneData(animIndex, participants, sceneLanguage, sceneTimestamp)}`)
         : null;
 
     // Keep URL bar in sync with the shareable URL
-    $: if ($currentPage === 'scene-player' && shareUrl && !loading) {
+    $: if ($currentPage === 'scene-player' && shareUrl && !error && !loading) {
         const targetPath = new URL(shareUrl).pathname;
         if (window.location.pathname !== targetPath) {
             const newState = { page: 'scene-player', fromApp: history.state?.fromApp };
@@ -375,7 +394,7 @@
     <div class="page-inner-content scene-player-inner">
     {#if !error}
     <div class="scene-title-area">
-        <h2 class="scene-title">{title || '\u00A0'}</h2>
+        <h1 class="scene-title">{title || '\u00A0'}</h1>
         <div class="scene-participants">
             {#if participants.length > 0}
                 {#each participants as p, idx}
@@ -399,30 +418,29 @@
         {#if error}
             <div class="scene-error">
                 <img src="images/callfail.webp" alt="" class="scene-error-image" />
-                <p class="scene-error-title">{error}</p>
-                <p class="scene-error-message">This memory may have been deleted or the link could be invalid. Try browsing existing memories or create new ones by playing with others!</p>
-                <a href="/#memories" class="scene-error-back" onclick={e => { e.preventDefault(); navigateTo('memories'); }}>Back to Memories</a>
+                <h1 class="scene-error-title">{error.title}</h1>
+                <p class="scene-error-message">{error.message}</p>
+                {#if error.retry}
+                    <button class="retry" onclick={() => loadScene($scenePlayerEventId, $scenePlayerData)}>Retry</button>
+                {/if}
+                <a href="/#memories" class="scene-error-back">Back to Nick Brick’s Memories</a>
             </div>
         {:else if $currentPage === 'scene-player'}
             <canvas bind:this={canvasEl} class="scene-canvas" class:dimmed={loading || audioBlocked}></canvas>
-            {#if loading || audioBlocked}
-                <!-- svelte-ignore a11y_no_static_element_interactions a11y_click_events_have_key_events -->
-                <div class="scene-overlay" onclick={audioBlocked ? handleOverlayClick : undefined}
-                     class:clickable={audioBlocked}>
-                    {#if audioBlocked}
-                        <div class="play-overlay-btn">
-                            <svg width="36" height="36" viewBox="0 0 24 24" fill="currentColor" style="margin-left: 3px"><polygon points="5,3 19,12 5,21"/></svg>
-                        </div>
-                    {:else}
-                        <div class="spinner"></div>
-                    {/if}
-                </div>
+            {#if audioBlocked}
+                <button class="scene-overlay clickable" onclick={handleOverlayClick} aria-label="Play scene">
+                    <span class="play-overlay-btn">
+                        <svg width="36" height="36" viewBox="0 0 24 24" fill="currentColor" style="margin-left: 3px"><polygon points="5,3 19,12 5,21"/></svg>
+                    </span>
+                </button>
+            {:else if loading}
+                <div class="scene-overlay" role="status" aria-label="Loading scene"><div class="spinner"></div></div>
             {/if}
         {/if}
     </div>
 
     {#if !error}
-    <div class="scene-controls" class:disabled={!ready || audioBlocked}>
+    <div class="scene-controls" class:disabled={!ready || audioBlocked} inert={!ready || audioBlocked}>
         <button class="ctrl-btn" onclick={togglePlay} title={playing ? 'Pause' : 'Play'}>
             {#if playing}
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/></svg>
@@ -431,17 +449,18 @@
             {/if}
         </button>
 
-        <!-- svelte-ignore a11y_no_static_element_interactions -->
-        <div class="progress-bar" class:seeking bind:this={progressBarEl}
-             onpointerdown={onProgressPointerDown}
-             onpointermove={onProgressPointerMove}
-             onpointerup={onProgressPointerUp}>
+        <div class="progress-track" class:seeking={seekPointerId !== null}>
             <div class="progress-fill" style="width: {duration > 0 ? Math.min(elapsed / duration * 100, 100) : 0}%"></div>
+            <input class="progress-bar" type="range" aria-label="Seek" aria-valuetext={formatTime(elapsed)}
+                min="0" max={duration} step="any" value={elapsed}
+                onpointerdown={beginSeek} onpointermove={seekAtPointer} onpointerup={endSeek}
+                onpointercancel={endSeek} onlostpointercapture={endSeek}
+                oninput={event => seek(event.currentTarget.valueAsNumber)} />
         </div>
 
         <span class="time-display">{formatTime(elapsed)} / {formatTime(duration)}</span>
 
-        <button class="ctrl-btn" onclick={toggleMute} title={muted ? 'Unmute' : 'Mute'}>
+        <button class="ctrl-btn" aria-pressed={muted} onclick={toggleMute} title={muted ? 'Unmute' : 'Mute'}>
             {#if muted}
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="11,5 6,9 2,9 2,15 6,15 11,19" fill="currentColor"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg>
             {:else}
@@ -467,8 +486,8 @@
         margin-bottom: 1rem;
     }
 
-    .scene-title {
-        font-size: 1.25rem;
+    .scene-player-inner .scene-title {
+        font-size: clamp(21px, 4vw, 26px);
         font-weight: 700;
         margin: 0;
         color: #e0e0e0;
@@ -476,8 +495,9 @@
     }
 
     .scene-participants {
-        font-size: 0.8rem;
-        color: #999;
+        font-size: 14px;
+        overflow-wrap: anywhere;
+        color: #ddd;
         margin-top: 0.25rem;
     }
 
@@ -486,18 +506,19 @@
     }
 
     .scene-participants .char-name {
-        color: #777;
+        color: #aaa;
         font-style: italic;
     }
 
     .scene-timestamp {
-        color: #777;
+        color: #aaa;
     }
 
     .scene-canvas-area {
         position: relative;
         width: 100%;
         aspect-ratio: 16 / 9;
+        max-height: max(128px, calc(100dvh - 218px));
         background: #111;
         border-radius: 8px;
         overflow: hidden;
@@ -505,10 +526,13 @@
 
     .scene-canvas-area.has-error {
         aspect-ratio: auto;
+        max-height: none;
         overflow: visible;
     }
 
     .scene-canvas {
+        position: absolute;
+        inset: 0;
         width: 100%;
         height: 100%;
         display: block;
@@ -528,6 +552,10 @@
     }
 
     .scene-overlay.clickable {
+        width: 100%;
+        background: none;
+        border: none;
+        outline-offset: -4px;
         cursor: pointer;
     }
 
@@ -568,50 +596,38 @@
     .scene-error-image {
         width: 80px;
         height: auto;
+        aspect-ratio: 136 / 152;
         border-radius: 10px;
         border: 2px solid var(--color-border-medium);
         box-shadow: var(--shadow-md);
         margin-bottom: 16px;
     }
 
-    .scene-error-title {
+    .scene-error .scene-error-title {
         color: #ff6b6b;
         font-size: 1.1em;
         font-weight: bold;
         margin: 0 0 8px 0;
     }
 
-    .scene-error-message {
+    .scene-error .scene-error-message {
+        text-align: center;
         color: var(--color-text-muted);
-        font-size: 0.85em;
+        font-size: 15px;
         line-height: 1.5;
         margin: 0 0 20px 0;
         max-width: 320px;
     }
 
-    .scene-error-back {
-        display: inline-block;
-        padding: 10px 24px;
-        background-color: var(--color-primary);
-        color: #000;
+    .retry, .scene-error a {
         border-radius: 8px;
-        font-size: 0.9em;
+        padding: 12px 24px;
+        font-size: 15px;
         font-weight: bold;
-        text-decoration: none;
-        transition: all 0.2s ease;
-        box-shadow: 0 2px 8px rgba(255, 215, 0, 0.25);
+        border: none;
+        cursor: pointer;
     }
-
-    .scene-error-back:hover {
-        background-color: #fff;
-        transform: scale(1.02);
-        box-shadow: 0 4px 12px rgba(255, 255, 255, 0.2);
-        text-decoration: none;
-    }
-
-    .scene-error-back:active {
-        transform: scale(0.98);
-    }
+    .retry { color: #111; background: var(--color-primary); }
 
     .spinner {
         width: 32px;
@@ -656,7 +672,8 @@
         color: #fff;
     }
 
-    .progress-bar {
+    .progress-track {
+        position: relative;
         flex: 1;
         height: 6px;
         background: #333;
@@ -668,6 +685,22 @@
         touch-action: none;
     }
 
+    /* Use the native range for keyboard access and the whole track for taps. */
+    input.progress-bar {
+        position: absolute;
+        inset: 0;
+        margin: 0;
+        height: 100%;
+        cursor: pointer;
+        opacity: 0;
+        touch-action: none;
+    }
+
+    .progress-track:has(:focus-visible) {
+        outline: 2px solid var(--color-primary);
+        outline-offset: 2px;
+    }
+
     .progress-fill {
         height: 100%;
         background: #6af;
@@ -675,7 +708,7 @@
         transition: width 0.1s linear;
     }
 
-    .progress-bar.seeking .progress-fill {
+    .progress-track.seeking .progress-fill {
         transition: none;
     }
 
@@ -693,5 +726,19 @@
         height: 16px;
         background: #333;
         margin: 0 0.25rem;
+    }
+
+    @media (max-height: 520px) {
+        .page-content :global(.page-navigation) { margin-bottom: 3px; }
+        .scene-player-inner .scene-title { font-size: 19px; }
+        .scene-title-area { margin-bottom: 8px; }
+        .scene-canvas-area:not(.has-error) { max-height: max(106px, calc(100dvh - 178px)); }
+        .scene-controls { margin-top: 4px; }
+        .scene-error { padding: 12px; }
+        .scene-error-image { display: none; }
+    }
+    @media (max-width: 365px) {
+        .scene-controls { gap: 4px; padding-inline: 6px; }
+        .controls-spacer { margin: 0; }
     }
 </style>

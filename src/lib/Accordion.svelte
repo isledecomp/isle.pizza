@@ -8,10 +8,11 @@
 
 {#each items as item}
     <div class="accordion-item">
-        <button type="button" class="accordion-header" onclick={() => onToggle(item[idKey])}>
+        <button type="button" class="accordion-header" aria-expanded={openItem === item[idKey]}
+            aria-controls="answer-{item[idKey]}" onclick={() => onToggle(item[idKey])}>
             {item[titleKey]}
         </button>
-        <div class="accordion-content" class:open={openItem === item[idKey]}>
+        <div id="answer-{item[idKey]}" class="accordion-content" inert={openItem !== item[idKey]} class:open={openItem === item[idKey]}>
             <div>
                 <slot {item}></slot>
             </div>
@@ -20,7 +21,7 @@
 {/each}
 
 <style>
-/* Accordion (slide-animated details replacement) */
+/* Accordion */
 .accordion-item {
     background-color: var(--color-bg-card);
     border: 1px solid var(--color-border-dark);
@@ -30,11 +31,13 @@
 
 .accordion-header {
     width: 100%;
-    padding: 20px;
+    padding: 12px 16px;
     cursor: pointer;
     font-weight: bold;
     color: #e0e0e0;
-    font-size: 1.1em;
+    font-size: 15px;
+    line-height: 1.4;
+    gap: 12px;
     background: none;
     border: none;
     text-align: left;
@@ -47,33 +50,22 @@
     content: '+';
     font-size: 1.5em;
     color: var(--color-primary);
-    transition: transform 0.2s ease-in-out;
 }
 
 .accordion-item:has(.accordion-content.open) .accordion-header::after {
     transform: rotate(45deg);
 }
 
-.accordion-content {
-    display: grid;
-    grid-template-rows: 0fr;
-    transition: grid-template-rows 0.3s ease;
-}
+.accordion-content:not(.open) { display: none; }
 
-.accordion-content.open {
-    grid-template-rows: 1fr;
-}
-
-.accordion-content > div {
-    overflow: hidden;
-}
+.accordion-content :global(a) { text-decoration: underline; text-underline-offset: 3px; }
 
 /* Slotted content — :global() needed because p/ul/li are rendered by the parent */
 .accordion-content :global(p) {
-    padding: 0 20px 20px 20px;
+    padding: 0 16px 16px 16px;
     margin: 0;
     color: #b0b0b0;
-    font-size: 0.9em;
+    font-size: 15px;
     line-height: 1.5;
 }
 
@@ -84,7 +76,7 @@
 
 .accordion-content :global(li) {
     color: #b0b0b0;
-    font-size: 0.9em;
+    font-size: 15px;
     line-height: 1.6;
     margin-bottom: 8px;
 }

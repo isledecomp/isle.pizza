@@ -1,6 +1,6 @@
 // Navigation utilities
 import { get } from 'svelte/store';
-import { currentPage, multiplayerRoom, scenePlayerEventId, scenePlayerData, SECTION_PAGES } from '../stores.js';
+import { currentPage, canGoBack, pageSearch, multiplayerRoom, scenePlayerEventId, scenePlayerData, SECTION_PAGES } from '../stores.js';
 import { toUrlSafeBase64 } from './base64.js';
 
 export function pageUrl(page, room = null) {
@@ -11,32 +11,40 @@ export function pageUrl(page, room = null) {
     return '/#' + page;
 }
 
-export function navigateTo(page) {
+function pushPage(state, title, url) {
+    history.replaceState({ ...history.state, scrollY: window.scrollY }, '');
+    history.pushState(state, title, url);
+    canGoBack.set(true);
+    if (state.page !== 'multiplayer') multiplayerRoom.set(null);
+    pageSearch.set(location.search);
+}
+
+export function navigateTo(page, search = '') {
     if (page === 'multiplayer') return navigateToMultiplayer();
-    if (get(currentPage) === page) return;
+    if (get(currentPage) === page && get(pageSearch) === search) return;
     currentPage.set(page);
-    history.pushState({ page, fromApp: true }, '', pageUrl(page));
+    pushPage({ page, fromApp: true }, '', pageUrl(page) + search);
 }
 
 export function navigateToRoom(name) {
     if (get(currentPage) === 'multiplayer' && get(multiplayerRoom) === name) return;
     multiplayerRoom.set(name);
     currentPage.set('multiplayer');
-    history.pushState({ page: 'multiplayer', room: name, fromApp: true }, '', pageUrl('multiplayer', name));
+    pushPage({ page: 'multiplayer', room: name, fromApp: true }, '', pageUrl('multiplayer', name));
 }
 
 export function navigateToMultiplayer() {
     if (get(currentPage) === 'multiplayer' && get(multiplayerRoom) === null) return;
     multiplayerRoom.set(null);
     currentPage.set('multiplayer');
-    history.pushState({ page: 'multiplayer', fromApp: true }, '', pageUrl('multiplayer'));
+    pushPage({ page: 'multiplayer', fromApp: true }, '', pageUrl('multiplayer'));
 }
 
 export function navigateToMemory(eventId) {
     scenePlayerEventId.set(eventId);
     scenePlayerData.set(null);
     currentPage.set('scene-player');
-    history.pushState({ page: 'scene-player', eventId, fromApp: true }, '', '/memory/' + eventId);
+    pushPage({ page: 'scene-player', eventId, fromApp: true }, '', '/memory/' + eventId);
 }
 
 export function navigateToScene(animIndex, participants, language = null, timestamp = null) {
@@ -45,7 +53,7 @@ export function navigateToScene(animIndex, participants, language = null, timest
     scenePlayerEventId.set(null);
     scenePlayerData.set(data);
     currentPage.set('scene-player');
-    history.pushState({ page: 'scene-player', sceneData: encoded, fromApp: true }, '', '/scene/' + encoded);
+    pushPage({ page: 'scene-player', sceneData: encoded, fromApp: true }, '', '/scene/' + encoded);
 }
 
 /**

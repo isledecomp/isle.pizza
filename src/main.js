@@ -1,4 +1,5 @@
 import App from './App.svelte';
+import { engineLoaded } from './core/emscripten.js';
 import { mount } from 'svelte';
 import './app.css';
 
@@ -58,6 +59,7 @@ window.Module = {
     preRun: function () {
         window.Module["addRunDependency"]("isle");
         window.Module.running = true;
+        engineLoaded();
     },
     canvas: null, // Will be set after mount
     // Route stdout/stderr through the page so the pthread runtime forwards
@@ -81,7 +83,7 @@ window.Module = {
         } catch (e) {}
     },
     onAbort: function (what) {
-        signalCrash(String(what || 'Unknown error'));
+        signalCrash(String(what || 'Unknown error'), !window.Module.running);
     },
     onExit: function (code) {
         if (code !== 0) {
@@ -122,6 +124,11 @@ window.addEventListener('error', function (event) {
     else if (event.error instanceof Event && event.error.target instanceof Worker) {
         signalCrash(describeWorkerFailure(event.error), true);
     }
+});
+
+// A script download failure happens before preRun or onAbort can fire.
+document.querySelector('script[src*="/isle."]')?.addEventListener('error', () => {
+    engineLoaded('Could not download the game engine');
 });
 
 // Mount Svelte app

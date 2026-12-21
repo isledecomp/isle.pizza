@@ -26,7 +26,6 @@
     import { generateRoomName } from '../core/room-names.js';
     import { launchGame } from '../core/emscripten.js';
     import { getOpfsRoot } from '../core/opfs.js';
-    import { saveSettings } from '../core/settings.js';
     import { ActorInfoInit } from '../core/savegame/actorConstants.js';
     import ShareLinkButton from './ShareLinkButton.svelte';
 
@@ -39,17 +38,6 @@
 
     let selectedActorIndex = Number(sessionStorage.getItem('mp-actor')) || 0;
 
-    // Room lobby state
-    let playerCount = 0;
-    let roomMaxPlayers = 0;
-    let roomFull = false;
-    let previewLoading = false;
-    let previewError = null;
-    let pollInterval = null;
-
-    let fetching = false;
-    let lastPolledRoom = null;
-
     // Server browser state
     const BROWSER_ROWS = 5;
     const placeholderMessages = [
@@ -60,15 +48,20 @@
         'Come on back sometime and build on that.',
     ];
     let publicRooms = [];
-    let browserRequest = null;
-    let browserPollInterval = null;
-    let browserActive = false;
-    let browserVisit = 0;
-    let browserInitialized = false;
-    const browserGraceLeft = Math.max(0, BROWSER_GRACE_MS - (performance.now() - browserGraceStart));
-    let showBrowserRows = browserGraceLeft === 0;
-    let browserGraceTimeout = browserGraceLeft > 0 ? setTimeout(() => { showBrowserRows = true; }, browserGraceLeft) : null;
+    let roomInfo = null;
+    let joining = false;
+    let checking = false;
+    let failed = false;
+    let createError = false;
+    let pollTimer;
+    let request;
+    let visit = 0;
 
+    let browserInitialized = false;
+    // Reserve the list space but avoid flashing quotes before a fast first response.
+    const graceLeft = BROWSER_GRACE_MS - (performance.now() - browserGraceStart);
+    let graceElapsed = graceLeft <= 0;
+    const graceTimer = !graceElapsed && setTimeout(() => { graceElapsed = true; }, graceLeft);
 
     onMount(async () => {
         const root = await getOpfsRoot();
@@ -87,225 +80,203 @@
         return rows;
     })();
 
-    // Poll room preview when room is active
-    $: {
-        const shouldPoll = hasRoom && $currentPage === 'multiplayer' && !$gameRunning;
-        const roomChanged = roomName !== lastPolledRoom;
+    $: roomShareUrl = `${window.location.origin}/#r/${roomName}`;
+    $: roomFull = roomInfo && roomInfo.players >= roomInfo.maxPlayers;
+    $: canJoin = hasRoom && !failed && !roomFull && !joining && !$opfsDisabled;
 
-        if (shouldPoll && (roomChanged || !pollInterval)) {
-            lastPolledRoom = roomName;
-            startPolling();
-        } else if (!shouldPoll) {
-            lastPolledRoom = null;
-            stopPolling();
-        }
-    }
-
-    function startPolling() {
-        stopPolling();
-        fetchPreview();
-        pollInterval = setInterval(fetchPreview, 5000);
-    }
+    // Each visit starts a fresh connection check. Late responses must not
+    // update another room or redirect someone who already left the lobby.
+    $: resetPolling(roomName, $currentPage === 'multiplayer' && !$gameRunning);
 
     function stopPolling() {
-        if (pollInterval) {
-            clearInterval(pollInterval);
-            pollInterval = null;
+        visit++;
+        clearTimeout(pollTimer);
+        request?.abort();
+    }
+
+    function resetPolling(room, active) {
+        stopPolling();
+        if (!active) return;
+        // Keep the last counts on return. A different island can use its
+        // public listing until the room-specific check finishes.
+        if (room && room !== roomInfo?.roomId) {
+            roomInfo = publicRooms.find(row => row.roomId === room);
         }
+        failed = false;
+        creating = false;
+        createError = false;
+        multiplayerDisabled.set(false);
+        checkRelay(room);
     }
 
-    // Poll public rooms when no room is active
-    $: {
-        const shouldPollBrowser = !hasRoom && $currentPage === 'multiplayer' && !$gameRunning;
-        if (shouldPollBrowser && !browserActive) {
-            browserActive = true;
-            startBrowserPolling();
-        } else if (!shouldPollBrowser && browserActive) {
-            browserActive = false;
-            stopBrowserPolling();
-        }
-    }
-
-    // The first request of each visit decides whether the relay is reachable
-    async function startBrowserPolling() {
-        const visit = ++browserVisit;
-        const reachable = await fetchPublicRooms();
-        if (visit !== browserVisit) return;
-        multiplayerDisabled.set(!reachable);
-        if (reachable) {
-            browserPollInterval = setInterval(fetchPublicRooms, 3000);
-        } else {
-            publicRooms = [];
-            console.warn(`Multiplayer relay server not reachable at ${RELAY_HTTP}/rooms`);
-        }
-    }
-
-    function stopBrowserPolling() {
-        browserVisit++;
-        clearInterval(browserPollInterval);
-        browserPollInterval = null;
-    }
-
-    function fetchPublicRooms() {
-        if (!browserRequest) {
-            browserRequest = requestPublicRooms().finally(() => { browserRequest = null; });
-        }
-        return browserRequest;
-    }
-
-    async function requestPublicRooms() {
+    async function checkRelay(room) {
+        const current = visit;
+        clearTimeout(pollTimer);
+        const controller = new AbortController();
+        request = controller;
+        const timeout = setTimeout(() => controller.abort(), 8000);
+        checking = true;
         try {
-            const res = await fetch(`${RELAY_HTTP}/rooms`);
+            const path = room ? `room/${room}` : 'rooms';
+            const res = await fetch(`${RELAY_HTTP}/${path}`, { signal: controller.signal });
             if (!res.ok) throw new Error(`HTTP ${res.status}`);
             const data = await res.json();
-            publicRooms = data.rooms;
-            return true;
+            if (current !== visit) return;
+            if (room) {
+                if (!Number.isInteger(data.players) || !(data.maxPlayers > 0)) throw new Error('Invalid room');
+                roomInfo = { ...data, roomId: room };
+            } else {
+                if (!Array.isArray(data.rooms)) throw new Error('Invalid room listing');
+                publicRooms = data.rooms;
+                if (roomInfo) roomInfo = publicRooms.find(row => row.roomId === roomInfo.roomId) ?? roomInfo;
+            }
+            failed = false;
         } catch {
-            return false;
+            if (current !== visit) return;
+            failed = true;
+            if (room) roomInfo = null;
+            else publicRooms = [];
         } finally {
-            browserInitialized = true;
-            clearTimeout(browserGraceTimeout);
-            showBrowserRows = true;
-        }
-    }
-
-    async function fetchPreview() {
-        if (!roomName || fetching) return;
-        fetching = true;
-        previewLoading = playerCount === 0 && roomMaxPlayers === 0;
-        previewError = null;
-
-        try {
-            const res = await fetch(`${RELAY_HTTP}/room/${roomName}`);
-            if (!res.ok) throw new Error(`HTTP ${res.status}`);
-            const data = await res.json();
-            playerCount = data.players;
-            roomMaxPlayers = data.maxPlayers;
-            roomFull = playerCount >= roomMaxPlayers;
-        } catch {
-            previewError = 'Could not reach relay server';
-        } finally {
-            previewLoading = false;
-            fetching = false;
+            clearTimeout(timeout);
+            if (current === visit) {
+                if (!room) browserInitialized = true;
+                checking = false;
+                multiplayerDisabled.set(failed);
+                if (!failed) pollTimer = setTimeout(() => checkRelay(room), room ? 5000 : 3000);
+            }
         }
     }
 
     async function handleCreateRoom() {
+        const current = visit;
         creating = true;
+        createError = false;
         const name = generateRoomName();
-
+        const controller = new AbortController();
+        const timeout = setTimeout(() => controller.abort(), 10000);
         try {
-            await fetch(`${RELAY_HTTP}/room/${name}`, {
+            const res = await fetch(`${RELAY_HTTP}/room/${name}`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ maxPlayers, isPublic: !isPrivate })
+                body: JSON.stringify({ maxPlayers, isPublic: !isPrivate }),
+                signal: controller.signal
             });
-
-            navigateToRoom(name);
+            if (!res.ok) throw new Error(`HTTP ${res.status}`);
+            if (current === visit) {
+                navigateToRoom(name);
+            }
         } catch {
-            previewError = 'Could not reach relay server';
+            if (current === visit) createError = true;
         } finally {
-            creating = false;
+            clearTimeout(timeout);
+            if (current === visit) creating = false;
         }
     }
 
     async function handleRunGame() {
-        if (!roomName) return;
-        const actorName = ActorInfoInit[selectedActorIndex].name;
-        await saveSettings({ silent: true, multiplayer: { room: roomName, relayUrl: RELAY_URL, actor: actorName } });
-        launchGame();
+        if (!canJoin) return;
+        joining = true;
+        try {
+            await launchGame({ room: roomName, relayUrl: RELAY_URL, actor: ActorInfoInit[selectedActorIndex].name });
+        } finally {
+            joining = false;
+        }
     }
-
-    $: roomShareUrl = `${window.location.origin}/#r/${roomName}`;
 
     onDestroy(() => {
         stopPolling();
-        clearTimeout(browserGraceTimeout);
-        stopBrowserPolling();
+        clearTimeout(graceTimer);
     });
 </script>
 
 <div id="multiplayer-page" class="page-content">
     <BackButton />
     <OpfsDisabledBanner />
-    {#if !hasRoom}
-        <MultiplayerDisabledBanner />
-    {/if}
     <div class="page-inner-content config-layout">
         <div class="config-art-panel">
             <PanningImage src="images/multi.webp" alt="LEGO Island Multiplayer" duration={45} />
         </div>
         <div class="config-main">
-            <h2 class="mp-title">Multiplayer
+            <h1 class="mp-title">Multiplayer
                 <span class="mp-badge">
                     <svg class="mp-badge-icon" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
                         <path d="M9 3L12 14L15 3"/><path d="M6 3H18"/><path d="M5 21H19L17 8H7L5 21Z"/>
                     </svg>
                     Experimental
                 </span>
-            </h2>
+            </h1>
 
             <p class="mp-description">Explore LEGO Island together with other players. Create an island and share the link to get started.</p>
 
             {#if !hasRoom}
-                <div class="mp-panel" class:mp-panel-disabled={$multiplayerDisabled} inert={$multiplayerDisabled}>
-                    <div class="mp-action-bar">
-                        <button class="preset-btn mp-create-main" onclick={handleCreateRoom} disabled={creating || $opfsDisabled}>
-                            {#if isPrivate}
-                                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                                    <rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>
-                                </svg>
-                            {:else}
-                                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                                    <circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/>
-                                    <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/>
-                                </svg>
-                            {/if}
-                            {creating ? 'Creating...' : isPrivate ? 'Create Private Island' : 'Create Public Island'}
-                        </button>
-                        <button class="preset-btn mp-create-toggle" onclick={() => { isPrivate = !isPrivate; }} disabled={creating || $opfsDisabled} title={isPrivate ? 'Switch to public (listed in browser)' : 'Switch to private (link only)'}>
-                            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" class="mp-chevron" class:mp-chevron-up={isPrivate}>
-                                <polyline points="6 9 12 15 18 9"/>
-                            </svg>
-                        </button>
-                    </div>
-
-                    <div class="mp-browser-section">
-                        <div class="mp-browser-header">
-                            <span class="mp-browser-title">
-                                {#if !browserInitialized}
-                                    <span class="mp-browser-spinner"></span>
+                <div class="mp-directory">
+                    <div class="mp-panel" class:mp-panel-disabled={$multiplayerDisabled} inert={$multiplayerDisabled}>
+                        <div class="mp-action-bar">
+                            <button class="preset-btn mp-create-main" onclick={handleCreateRoom} disabled={creating || $opfsDisabled}>
+                                {#if isPrivate}
+                                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                        <rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>
+                                    </svg>
                                 {:else}
-                                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                                         <circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/>
                                         <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/>
                                     </svg>
                                 {/if}
-                                Public Islands
-                            </span>
-                            {#if publicRooms.length > 0}
-                                <span class="mp-browser-count">{publicRooms.length >= BROWSER_ROWS ? `${BROWSER_ROWS}+` : publicRooms.length} available</span>
-                            {/if}
+                                {creating ? 'Creating...' : isPrivate ? 'Create Private Island' : 'Create Public Island'}
+                            </button>
+                            <button class="preset-btn mp-create-toggle" aria-label={isPrivate ? 'Switch to public island' : 'Switch to private island'} onclick={() => { isPrivate = !isPrivate; }} disabled={creating || $opfsDisabled} title={isPrivate ? 'Switch to public (listed in browser)' : 'Switch to private (link only)'}>
+                                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" class="mp-chevron" class:mp-chevron-up={isPrivate}>
+                                    <polyline points="6 9 12 15 18 9"/>
+                                </svg>
+                            </button>
                         </div>
-                        <div class="mp-browser-list" class:mp-browser-hidden={!showBrowserRows}>
-                            {#each browserRows as row (row.id)}
-                                <!-- svelte-ignore a11y_no_static_element_interactions a11y_click_events_have_key_events -->
-                                <div class="mp-browser-room" class:mp-browser-placeholder={row.placeholder} animate:flip={{ duration: 250 }} onclick={() => !row.placeholder && navigateToRoom(row.roomId)}>
-                                    {#if row.placeholder}
-                                        <span class="mp-placeholder-text">{row.message}</span>
+
+                        {#if createError}
+                            <p class="mp-full-msg mp-error" role="alert">We couldn’t create your island. Give it another try in a moment.</p>
+                        {/if}
+                        <div class="mp-browser-section">
+                            <div class="mp-browser-header">
+                                <span class="mp-browser-title">
+                                    {#if !browserInitialized}
+                                        <span class="mp-browser-spinner"></span>
                                     {:else}
-                                        <span class="mp-browser-room-name">{row.roomId}</span>
-                                        <span class="mp-browser-room-players">
-                                            <span class="mp-player-bar-wrap">
-                                                <span class="mp-player-bar" style="width: {row.maxPlayers > 0 ? (row.players / row.maxPlayers * 100) : 0}%"></span>
-                                            </span>
-                                            <span class="mp-player-count"><span class="mp-count-num">{row.players}</span>/<span class="mp-count-num">{row.maxPlayers}</span></span>
-                                        </span>
+                                        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                            <circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/>
+                                            <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/>
+                                        </svg>
                                     {/if}
-                                </div>
-                            {/each}
+                                    Public Islands
+                                </span>
+                                {#if publicRooms.length > 0}
+                                    <span class="mp-browser-count">{publicRooms.length >= BROWSER_ROWS ? `${BROWSER_ROWS}+` : publicRooms.length} available</span>
+                                {/if}
+                            </div>
+                            <div class="mp-browser-list" class:mp-browser-hidden={!browserInitialized && !graceElapsed} aria-busy={!browserInitialized}>
+                                {#each browserRows as row (row.id)}
+                                    <button class="mp-browser-room" class:mp-browser-placeholder={row.placeholder} disabled={row.placeholder} aria-hidden={row.placeholder} animate:flip={{ duration: 250 }} onclick={() => !row.placeholder && navigateToRoom(row.roomId)}>
+                                        {#if row.placeholder}
+                                            <span class="mp-placeholder-text">{row.message}</span>
+                                        {:else}
+                                            <span class="mp-browser-room-name">{row.roomId}</span>
+                                            <span class="mp-browser-room-players">
+                                                <span class="mp-player-bar-wrap">
+                                                    <span class="mp-player-bar" style="width: {row.maxPlayers > 0 ? (row.players / row.maxPlayers * 100) : 0}%"></span>
+                                                </span>
+                                                <span class="mp-player-count"><span class="mp-count-num">{row.players}</span>/<span class="mp-count-num">{row.maxPlayers}</span></span>
+                                            </span>
+                                        {/if}
+                                    </button>
+                                {/each}
+                            </div>
                         </div>
                     </div>
+
+                    {#if $multiplayerDisabled}
+                        <div class="mp-directory-error">
+                            <MultiplayerDisabledBanner retry={() => checkRelay(roomName)} {checking} />
+                        </div>
+                    {/if}
                 </div>
 
                 <div class="mp-feature-grid">
@@ -363,32 +334,32 @@
                             <span class="mp-room-name">{roomName}</span>
                             <span class="mp-room-sep">&middot;</span>
                             <span class="mp-room-players">
-                                {#if previewLoading}
-                                    ...
-                                {:else if previewError}
-                                    <span class="mp-error">{previewError}</span>
+                                {#if !roomInfo}
+                                    {failed ? '?' : '...'}
                                 {:else}
                                     <span class="mp-player-bar-wrap">
-                                        <span class="mp-player-bar" style="width: {roomMaxPlayers > 0 ? (playerCount / roomMaxPlayers * 100) : 0}%"></span>
+                                        <span class="mp-player-bar" style="width: {roomInfo.maxPlayers > 0 ? (roomInfo.players / roomInfo.maxPlayers * 100) : 0}%"></span>
                                     </span>
-                                    <span class="mp-player-count">{playerCount}/{roomMaxPlayers}</span>
+                                    <span class="mp-player-count">{roomInfo.players}/{roomInfo.maxPlayers}</span>
                                 {/if}
                             </span>
                         </span>
                         <ShareLinkButton url={roomShareUrl} shareText="Let's play LEGO Island together!" compact />
                     </div>
 
-                    {#if !$gameRunning}
+                    {#if !$gameRunning && $currentPage === 'multiplayer'}
                         <ActorPicker
                             selectedIndex={selectedActorIndex}
                             onSelect={(idx) => { selectedActorIndex = idx; sessionStorage.setItem('mp-actor', idx); }}
                         />
                     {/if}
 
-                    {#if roomFull}
+                    {#if $multiplayerDisabled}
+                        <MultiplayerDisabledBanner retry={() => checkRelay(roomName)} {checking} />
+                    {:else if roomFull}
                         <p class="mp-full-msg">Island is full. Wait for a player to leave or create a new island.</p>
                     {:else}
-                        <button class="preset-btn mp-run-btn" onclick={handleRunGame} disabled={$opfsDisabled}>Run Game</button>
+                        <button class="preset-btn mp-run-btn" onclick={handleRunGame} disabled={!canJoin}>{joining ? 'Joining…' : 'Run Game'}</button>
                     {/if}
                 </div>
             {/if}
@@ -399,7 +370,7 @@
 <style>
     .mp-title {
         color: var(--color-text-light);
-        font-size: 1.05em;
+        font-size: 19px;
         margin: 0 0 6px 0;
     }
 
@@ -407,7 +378,7 @@
         display: inline-flex;
         align-items: center;
         gap: 3px;
-        font-size: 0.55em;
+        font-size: 11px;
         font-weight: bold;
         text-transform: uppercase;
         padding: 2px 6px;
@@ -424,12 +395,17 @@
 
     .mp-description {
         color: var(--color-text-medium);
-        font-size: 0.8em;
+        font-size: 14px;
         line-height: 1.5;
         margin: 0 0 10px 0;
     }
 
     /* Unified panel for no-room state */
+    .mp-directory { display: grid; }
+    .mp-directory > * { grid-area: 1 / 1; min-width: 0; }
+    .mp-directory-error { align-self: center; z-index: 1; margin: 48px 12px 0; }
+    .mp-panel-disabled .mp-browser-list { visibility: hidden; }
+
     .mp-panel {
         background: var(--gradient-panel);
         border: 1px solid var(--color-bg-panel);
@@ -469,6 +445,7 @@
     .mp-create-toggle {
         flex: 0 0 36px;
         width: 36px;
+        padding-inline: 0;
         border-radius: 0 6px 6px 0;
         border-left: 1px solid var(--color-border-dark);
     }
@@ -511,12 +488,7 @@
     }
 
     .mp-room-name {
-        font-weight: bold;
         font-size: 0.85em;
-        color: var(--color-primary);
-        overflow: hidden;
-        text-overflow: ellipsis;
-        white-space: nowrap;
     }
 
     .mp-room-sep {
@@ -561,19 +533,20 @@
         text-align: right;
     }
 
-    .mp-error {
-        color: #ff6b6b;
-    }
-
     .mp-run-btn {
         width: 100%;
     }
 
     .mp-full-msg {
         color: var(--color-text-muted);
-        font-size: 0.75em;
+        font-size: 13px;
         margin: 0;
         text-align: center;
+    }
+
+    .mp-error {
+        color: #ff6b6b;
+        margin: 6px;
     }
 
     /* Features grid */
@@ -614,7 +587,7 @@
 
     .mp-feature-text strong {
         color: var(--color-text-light);
-        font-size: 0.7em;
+        font-size: 14px;
     }
 
     .mp-feature-link {
@@ -628,16 +601,15 @@
 
     .mp-feature-text span {
         color: var(--color-text-muted);
-        font-size: 0.65em;
+        font-size: 13px;
         line-height: 1.35;
     }
 
     .mp-footer-note {
         color: var(--color-text-muted);
-        font-size: 0.65em;
+        font-size: 12px;
         text-align: center;
         margin: 6px 0 0 0;
-        opacity: 0.7;
     }
 
     /* Server browser */
@@ -656,15 +628,6 @@
         animation: spin 0.6s linear infinite;
     }
 
-    .mp-browser-room:not(.mp-browser-placeholder) {
-        animation: mp-room-enter 0.25s ease both;
-    }
-
-    @keyframes mp-room-enter {
-        from { opacity: 0; transform: translateY(-4px); }
-        to { opacity: 1; transform: translateY(0); }
-    }
-
     .mp-browser-header {
         display: flex;
         align-items: center;
@@ -678,13 +641,13 @@
         align-items: center;
         gap: 5px;
         color: var(--color-text-light);
-        font-size: 0.75em;
+        font-size: 13px;
         font-weight: bold;
     }
 
     .mp-browser-count {
         color: var(--color-text-muted);
-        font-size: 0.7em;
+        font-size: 12px;
     }
 
     .mp-browser-list {
@@ -694,6 +657,15 @@
 
     .mp-browser-hidden {
         visibility: hidden;
+    }
+
+    .mp-browser-room:not(.mp-browser-placeholder) {
+        animation: mp-room-enter 0.25s ease both;
+    }
+
+    @keyframes mp-room-enter {
+        from { opacity: 0; transform: translateY(-4px); }
+        to { opacity: 1; transform: translateY(0); }
     }
 
     .mp-browser-list::-webkit-scrollbar {
@@ -710,16 +682,25 @@
     }
 
     .mp-browser-room {
+        width: 100%;
+        font: inherit;
+        background: none;
+        border: none;
         display: flex;
         align-items: center;
         justify-content: space-between;
+        gap: 6px;
         padding: 7px 12px;
         border-bottom: 1px solid var(--color-surface-subtle);
         color: var(--color-text-medium);
         cursor: pointer;
-        font-size: 0.75em;
+        font-size: 13px;
         transition: background 0.15s ease;
         overflow: hidden;
+    }
+
+    .mp-browser-room:focus-visible {
+        outline-offset: -2px;
     }
 
     .mp-browser-room:not(.mp-browser-placeholder):hover {
@@ -730,13 +711,12 @@
         border-bottom: none;
     }
 
+    .mp-room-name,
     .mp-browser-room-name {
         color: var(--color-primary);
         font-weight: bold;
-        overflow: hidden;
-        text-overflow: ellipsis;
-        white-space: nowrap;
-        min-width: 0;
+        overflow-wrap: anywhere;
+        text-align: left;
     }
 
     .mp-browser-room-players {
@@ -751,8 +731,7 @@
     }
 
     .mp-placeholder-text {
-        color: var(--color-text-muted);
-        opacity: 0.4;
+        color: #999;
         font-style: italic;
     }
 
@@ -765,6 +744,31 @@
     @media (max-width: 480px) {
         .mp-browser-room {
             padding: 10px 12px;
+        }
+
+        .mp-player-bar-wrap {
+            display: none;
+        }
+    }
+
+    @media (max-width: 390px) {
+        .mp-room-bar-info {
+            flex-direction: column;
+            align-items: flex-start;
+            gap: 3px;
+        }
+
+        .mp-room-sep { display: none; }
+        .mp-room-players .mp-player-count { min-width: 0; }
+    }
+
+    @media (max-width: 360px) {
+        .mp-action-bar {
+            padding-inline: 6px;
+        }
+
+        .mp-create-main {
+            padding-inline: 6px;
         }
     }
 </style>

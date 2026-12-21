@@ -560,6 +560,9 @@ export async function getSIReader(worldSlot, language = null) {
     const promise = reader.open(url, language).then(() => {
         siReaderCache.set(cacheKey, reader);
         return reader;
+    }).catch(error => {
+        siReaderCache.delete(cacheKey);
+        throw error;
     });
     siReaderCache.set(cacheKey, promise);
 

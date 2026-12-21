@@ -16,8 +16,11 @@ export const buildingThumbnails = writable({});
 /** Maps charIndex (0-65) to a data URL of the rendered actor. */
 export const actorThumbnails = writable({});
 
-/** Prefetched global feed entries (null = not fetched, [] = fetched but empty). */
+/** Cached global feed entries (null = not fetched, [] = fetched but empty). */
 export const latestMemoriesCache = writable(null);
+export const latestMemoriesStatus = writable('idle');
+let loadingFeed = false;
+let initialized = false;
 
 // --- Work queue state ---
 let renderedActors = new Set();
@@ -39,14 +42,16 @@ function enqueueActors(indices) {
 /** If there's pending work and no active worker, spawn one. */
 function flushQueue() {
     if (activeWorker) return;
-    const includeBuildings = !buildingsRendered;
-    const batch = [...pendingActors];
+    const includeBuildings = initialized && !buildingsRendered;
+    const batch = [...pendingActors].filter(i => !renderedActors.has(i));
     pendingActors.clear();
     if (batch.length === 0 && !includeBuildings) return;
     spawnWorker(batch, includeBuildings);
 }
 
 export function initThumbnails() {
+    if (initialized) return;
+    initialized = true;
     memoryCompletions.subscribe(completions => {
         if (completions === null) return;
         const indices = [];
@@ -57,17 +62,20 @@ export function initThumbnails() {
         }
         enqueueActors(indices);
     });
-
-    // Prefetch global feed so its actor thumbnails render alongside the user's own
-    prefetchLatestMemories();
 }
 
-async function prefetchLatestMemories() {
+// Warm the feed at startup and keep the previous list visible during refreshes.
+export async function refreshLatestMemories() {
+    if (loadingFeed) return;
+    loadingFeed = true;
+    latestMemoriesStatus.set('loading');
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 10000);
     try {
-        const res = await fetch(`${API_URL}/api/memories/latest`);
-        if (!res.ok) return;
-        const data = await res.json();
-        const entries = data.entries || [];
+        const res = await fetch(`${API_URL}/api/memories/latest`, { signal: controller.signal });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const { entries } = await res.json();
+        if (!Array.isArray(entries)) throw new Error('Missing feed entries');
         latestMemoriesCache.set(entries);
 
         const indices = [];
@@ -75,9 +83,12 @@ async function prefetchLatestMemories() {
             for (const p of e.participants) indices.push(p.charIndex);
         }
         if (indices.length > 0) enqueueActors(indices);
+        latestMemoriesStatus.set('ready');
     } catch {
-        // Non-critical — page will show fallback letters
-        console.warn('Unable to reach the API server');
+        latestMemoriesStatus.set('error');
+    } finally {
+        loadingFeed = false;
+        clearTimeout(timeout);
     }
 }
 
@@ -97,11 +108,13 @@ function spawnWorker(actorIndices, includeBuildings) {
                     buildingThumbnails.set(e.data.thumbnails);
                     buildingsRendered = true;
                     break;
+                case 'portraits':
                 case 'actors':
                     actorThumbnails.update(current => ({
                         ...current,
                         ...e.data.thumbnails
                     }));
+                    if (e.data.type === 'portraits') break;
                     for (const i of actorIndices) renderedActors.add(i);
                     worker.terminate();
                     activeWorker = null;

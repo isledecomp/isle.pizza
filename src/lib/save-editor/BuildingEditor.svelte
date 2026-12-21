@@ -1,11 +1,12 @@
 <script>
     import { onMount, onDestroy } from 'svelte';
+    import { disposePreview } from './PreviewPanel.svelte';
     import { BuildingRenderer } from '../../core/rendering/BuildingRenderer.js';
     import { buildPartsMap, collectAllRois } from '../../core/formats/WdbParser.js';
     import { getWdb } from '../../core/wdbCache.js';
     import {
         BuildingInfoInit, BuildingDisplayNames, BuildingVariants,
-        BUILDING_COUNT, MAX_SOUND, MAX_MOVE, MAX_MOOD, MAX_VARIANT,
+        MAX_SOUND, MAX_MOVE, MAX_MOOD, MAX_VARIANT,
         BUILDING_SOUND_OFFSET, BUILDING_MOOD_SOUND_OFFSET,
         BuildingFlags, BuildingAnimationId, HAUS1_INDEX
     } from '../../core/savegame/buildingConstants.js';
@@ -14,9 +15,11 @@
     import EditorPreview from './EditorPreview.svelte';
 
     export let slot;
+    export let onReady;
     export let onUpdate = () => {};
 
     let canvas;
+    let disposed = false;
     let renderer = null;
     let loading = true;
     let error = null;
@@ -24,20 +27,23 @@
     // Cached WDB data: modelName -> { rois, textures }
     let buildingModelsMap = null;
 
-    let buildingIndex = 0;
+    export let buildingIndex = 0;
     let loadedBuildingKey = null;
 
     const soundPlayer = createSoundPlayer();
 
     $: buildingState = slot?.buildings?.[buildingIndex];
-    $: displayName = BuildingDisplayNames[buildingIndex] || 'Unknown';
+    function actionFor(player, flags, index) {
+        if (player === Actor.PEPPER && index === HAUS1_INDEX && (flags & BuildingFlags.c_hasVariants)) return 'Change house style';
+        if (player === Actor.MAMA && (flags & BuildingFlags.c_hasSounds)) return 'Change sound';
+        if (player === Actor.PAPA && (flags & BuildingFlags.c_hasMoves) && MAX_MOVE[index]) return 'Change movement';
+        if (player === Actor.LAURA && (flags & BuildingFlags.c_hasMoods)) return 'Change mood';
+        return '';
+    }
     $: buildingInfo = BuildingInfoInit[buildingIndex];
+    $: variant = buildingIndex === HAUS1_INDEX ? BuildingVariants[slot.nextVariant] : null;
+    $: action = actionFor(slot.header.actorId, buildingInfo.flags, buildingIndex);
     $: hasCustomization = buildingInfo && (buildingInfo.flags & (BuildingFlags.c_hasSounds | BuildingFlags.c_hasMoves | BuildingFlags.c_hasMoods | BuildingFlags.c_hasVariants)) !== 0;
-
-    // For haus1, show the current variant name
-    $: variantLabel = buildingIndex === HAUS1_INDEX && slot?.nextVariant !== null && slot?.nextVariant !== undefined
-        ? BuildingVariants[slot.nextVariant] || ''
-        : '';
 
     $: isDefault = buildingState && (() => {
         const def = BuildingInfoInit[buildingIndex];
@@ -60,6 +66,7 @@
     onMount(async () => {
         try {
             const { wdbParser, wdbData } = await getWdb();
+            if (disposed) return;
 
             // Collect all building model names we need
             const neededModels = new Set();
@@ -112,22 +119,23 @@
 
             renderer = new BuildingRenderer(canvas);
             loadCurrentBuilding();
-            renderer.start();
+            onReady(renderer);
             loading = false;
         } catch (e) {
             console.error('BuildingEditor initialization error:', e);
-            error = e.message;
+            error = true;
             loading = false;
         }
     });
 
     onDestroy(() => {
-        renderer?.dispose();
+        disposed = true;
+        disposePreview(renderer);
         soundPlayer.dispose();
     });
 
     // Reload building when index or variant changes (not sound/move/mood)
-    $: if (renderer && !loading && buildingState) {
+    $: if (renderer && !loading && !error && buildingState) {
         if (buildingKey(slot?.slotNumber, buildingIndex, slot?.nextVariant) !== loadedBuildingKey) {
             loadCurrentBuilding();
         }
@@ -155,19 +163,9 @@
         renderer.playQueuedAnimation();
     }
 
-    function prevBuilding() {
-        buildingIndex = buildingIndex > 0 ? buildingIndex - 1 : BUILDING_COUNT - 1;
-        loadedBuildingKey = null;
-    }
-
-    function nextBuilding() {
-        buildingIndex = buildingIndex < BUILDING_COUNT - 1 ? buildingIndex + 1 : 0;
-        loadedBuildingKey = null;
-    }
-
     function handleCanvasClick(event) {
         if (!renderer || !slot?.buildings || !buildingState) return;
-        if (renderer.wasDragged()) return;
+        if (event && renderer.wasDragged()) return;
 
         const playerId = slot.header?.actorId;
         if (!hasCustomization) return;
@@ -181,10 +179,14 @@
         // Switch* regardless of whether the switch changed anything.
         switch (playerId) {
             case Actor.PEPPER: switchVariant(); break;
-            case Actor.MAMA: switchSound(); break;
-            case Actor.PAPA: switchMove(); break;
+            case Actor.MAMA: if (canSound) cycleField('sound', MAX_SOUND); break;
+            case Actor.PAPA:
+                if (canMove && MAX_MOVE[buildingIndex]) cycleField('move', MAX_MOVE[buildingIndex]);
+                break;
             case Actor.NICK: break; // Buildings don't support color
-            case Actor.LAURA: switchMood(); break;
+            case Actor.LAURA:
+                if (flags & BuildingFlags.c_hasMoods) cycleField('mood', MAX_MOOD);
+                break;
         }
 
         // ClickSound — plays if building has c_hasSounds.
@@ -229,40 +231,16 @@
         if (buildingIndex !== HAUS1_INDEX) return false;
         if (!(buildingInfo.flags & BuildingFlags.c_hasVariants)) return false;
 
-        const nextVar = ((slot?.nextVariant ?? 0) + 1) % MAX_VARIANT;
-        onUpdate({ nextVariant: nextVar });
+        onUpdate(save => ({ nextVariant: ((save.nextVariant ?? 0) + 1) % MAX_VARIANT }));
         return true;
     }
 
-    function switchSound() {
-        if (!(buildingInfo.flags & BuildingFlags.c_hasSounds)) return false;
-
-        const nextSound = (buildingState.sound + 1) % MAX_SOUND;
-        onUpdate({
-            building: { buildingIndex, field: 'sound', value: nextSound }
+    function cycleField(field, count) {
+        const index = buildingIndex;
+        onUpdate(save => {
+            const value = (save.buildings[index][field] + 1) % count;
+            return { building: { buildingIndex: index, field, value } };
         });
-        return true;
-    }
-
-    function switchMove() {
-        if (!(buildingInfo.flags & BuildingFlags.c_hasMoves)) return false;
-        if (MAX_MOVE[buildingIndex] === 0) return false;
-
-        const nextMove = (buildingState.move + 1) % MAX_MOVE[buildingIndex];
-        onUpdate({
-            building: { buildingIndex, field: 'move', value: nextMove }
-        });
-        return true;
-    }
-
-    function switchMood() {
-        if (!(buildingInfo.flags & BuildingFlags.c_hasMoods)) return false;
-
-        const nextMood = (buildingState.mood + 1) % MAX_MOOD;
-        onUpdate({
-            building: { buildingIndex, field: 'mood', value: nextMood }
-        });
-        return true;
     }
 
     function resetBuilding() {
@@ -287,17 +265,19 @@
 </script>
 
 <EditorPreview
-    tooltipText="Click to customize based on your current character. Navigate between all 16 buildings using the arrows. Changes are automatically saved."
+    count={BuildingDisplayNames.length}
+    nameDisplay="{BuildingDisplayNames[buildingIndex]}{variant ? ` (${variant})` : ''}"
+    index={buildingIndex}
+    onSelect={i => buildingIndex = i}
+    {action}
+    hint={!hasCustomization ? 'Try the Store, Bank, Post Office or a house to make changes.'
+        : action ? 'Drag to rotate. Select the building to make a change.'
+        : 'Choose Mama, Papa or Laura under Player to edit this building.'}
     onResetCamera={() => renderer?.resetView()}
     onCanvasReady={(el) => canvas = el}
     {loading}
     {error}
     onCanvasClick={handleCanvasClick}
-    canvasLabel="Customize building"
-    onPrev={prevBuilding}
-    onNext={nextBuilding}
-    indexDisplay="{buildingIndex + 1} / {BUILDING_COUNT}"
-    nameDisplay="{displayName}{variantLabel ? ` (${variantLabel})` : ''}"
     showReset={!isDefault && !loading && !error}
     onReset={resetBuilding}
 />

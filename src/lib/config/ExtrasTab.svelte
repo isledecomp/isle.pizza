@@ -1,6 +1,9 @@
 <script>
     import ImageButton from '../ImageButton.svelte';
-    import { installState, swRegistration } from '../../stores.js';
+    import ConfigSection from './ConfigSection.svelte';
+    import SettingSwitch from './SettingSwitch.svelte';
+    import { offlineMB, downloadMB } from './presets.js';
+    import { installState, swRegistration, opfsDisabled as storageUnavailable } from '../../stores.js';
     import { settings, gameLanguages, withLanguage, extraAssets } from '../../core/settings.js';
 
     export let opfsDisabled;
@@ -9,90 +12,80 @@
     export let handleInstall;
     export let handleUninstall;
 
-    $: progressAngle = ($installState.progress / 100) * 360;
+    const options = [
+        { id: 'check-hd-textures', name: 'Texture Loader', label: 'HD Textures', help: 'Use higher resolution textures on the island.' },
+        { id: 'check-hd-music', name: 'HD Music', file: 'hdmusic.si', help: 'Play a higher quality version of the soundtrack.' },
+        { id: 'check-hd-audio', name: 'HD Audio', help: 'Use restored voices and sound effects. This switches the game to English (1.1).' },
+        { id: 'check-widescreen-bgs', name: 'Widescreen Backgrounds', label: 'Widescreen Art', file: 'widescreen.si', help: 'Extend background art to fill a wide screen.' },
+        { id: 'check-outro', name: 'Outro FMV', help: 'Play the unused farewell movie when you exit.' },
+        { id: 'check-ending', name: 'Extended Bad Ending FMV', label: 'Longer Bad Ending', file: 'badend.si', help: 'See the longer ending from the beta if the Brickster gets away.' },
+        { id: 'check-rabbits', name: 'Rabbits', file: 'rabbits.si', help: 'Meet two rabbits on the mountain.' },
+        { id: 'check-third-person-camera', name: 'Third Person Camera', label: 'Third-person Camera', experimental: true, help: 'Follow your character from behind with this experimental camera.' }
+    ];
+
+    const development = import.meta.env.DEV;
     $: hdAudioLocked = $gameLanguages && withLanguage($settings, $settings['HD Audio'] ? 'en' : 'eo')['HD Audio'] === $settings['HD Audio'];
-    $: badEndingLocked = $extraAssets && !$extraAssets.includes('badend.si');
-    $: hdMusicLocked = $extraAssets && !$extraAssets.includes('hdmusic.si');
-    $: rabbitsLocked = $extraAssets && !$extraAssets.includes('rabbits.si');
-    $: widescreenBackgroundsLocked = $extraAssets && !$extraAssets.includes('widescreen.si');
+    $: size = offlineMB($settings);
+    $: remaining = downloadMB($settings, $installState, options);
+    $: fileCount = $installState.missingFiles.length;
+    $: progress = Math.round($installState.progress);
+    $: disabled = opfsDisabled || $installState.installing;
 </script>
 
 <div class="config-tab-panel active" id="config-tab-extras">
-    <div class="config-section-card">
-        <button type="button" class="config-card-header" onclick={() => toggleSection('extensions')}>Extensions</button>
-        <div class="config-card-content" class:open={openSection === 'extensions'}>
-            <div class="toggle-group">
-                <div class="toggle-switch">
-                    <label><input type="checkbox" id="check-hd-textures" name="Texture Loader" bind:checked={$settings['Texture Loader']} disabled={opfsDisabled}><span class="toggle-slider"></span><span class="toggle-label">HD Textures <span class="toggle-badge">+87MB</span></span></label>
-                    <span class="tooltip-trigger">?<span class="tooltip-content">Enhance the game's visuals with high-definition textures.</span></span>
-                </div>
-                <div class="toggle-switch">
-                    <label><input type="checkbox" id="check-hd-music" name="HD Music" bind:checked={$settings['HD Music']} disabled={opfsDisabled || hdMusicLocked}><span class="toggle-slider"></span><span class="toggle-label">HD Music <span class="toggle-badge">+450MB</span></span></label>
-                    <span class="tooltip-trigger">?<span class="tooltip-content">Improve the game's music with high-definition audio.{#if hdMusicLocked} This server doesn't have the HD Music files.{/if}</span></span>
-                </div>
-                <div class="toggle-switch">
-                    <label><input type="checkbox" id="check-hd-audio" name="HD Audio" bind:checked={$settings['HD Audio']} disabled={opfsDisabled || hdAudioLocked}><span class="toggle-slider"></span><span class="toggle-label">HD Audio <span class="toggle-badge">+2MB</span></span></label>
-                    <span class="tooltip-trigger">?<span class="tooltip-content">Restores the game's voice-overs and sound effects from high-quality pre-release recordings. Based on the English (1.1) version.{#if hdAudioLocked}{$settings['HD Audio'] ? ' This server only has the HD Audio version.' : " This server doesn't have the HD Audio files."}{/if}</span></span>
-                </div>
-                <div class="toggle-switch">
-                    <label><input type="checkbox" id="check-widescreen-bgs" name="Widescreen Backgrounds" bind:checked={$settings['Widescreen Backgrounds']} disabled={opfsDisabled || widescreenBackgroundsLocked}><span class="toggle-slider"></span><span class="toggle-label">Widescreen Backgrounds <span class="toggle-badge">+36MB</span></span></label>
-                    <span class="tooltip-trigger">?<span class="tooltip-content">Adapts the game's background art for modern widescreen monitors, eliminating unwanted 3D backgrounds on the sides of the screen.{#if widescreenBackgroundsLocked} This server doesn't have the Widescreen Backgrounds files.{/if}</span></span>
-                </div>
-                <div class="toggle-switch">
-                    <label><input type="checkbox" id="check-outro" name="Outro FMV" bind:checked={$settings['Outro FMV']} disabled={opfsDisabled}><span class="toggle-slider"></span><span class="toggle-label">Outro FMV</span></label>
-                    <span class="tooltip-trigger">?<span class="tooltip-content">Plays the unused Outro animation upon exiting the game.</span></span>
-                </div>
-                <div class="toggle-switch">
-                    <label><input type="checkbox" id="check-ending" name="Extended Bad Ending FMV" bind:checked={$settings['Extended Bad Ending FMV']} disabled={opfsDisabled || badEndingLocked}><span class="toggle-slider"></span><span class="toggle-label">Extended Bad Ending FMV <span class="toggle-badge">+20MB</span></span></label>
-                    <span class="tooltip-trigger">?<span class="tooltip-content">Plays the extended / "uncut" Bad Ending animation as found in beta versions of the game upon failing to catch the Brickster.{#if badEndingLocked} This server doesn't have the Extended Bad Ending files.{/if}</span></span>
-                </div>
-                <div class="toggle-switch">
-                    <label><input type="checkbox" id="check-rabbits" name="Rabbits" bind:checked={$settings.Rabbits} disabled={opfsDisabled || rabbitsLocked}><span class="toggle-slider"></span><span class="toggle-label">Rabbits <span class="toggle-badge">+3MB</span></span></label>
-                    <span class="tooltip-trigger">?<span class="tooltip-content">Adds two rabbits that hop around on the mountain top, visiting and nibbling on plants.{#if rabbitsLocked} This server doesn't have the Rabbits files.{/if}</span></span>
-                </div>
-                <div class="toggle-switch">
-                    <label><input type="checkbox" id="check-third-person-camera" name="Third Person Camera" bind:checked={$settings['Third Person Camera']} disabled={opfsDisabled}><span class="toggle-slider"></span><span class="toggle-label">Third-person Camera <span class="toggle-badge-experimental"><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3L12 14L15 3"/><path d="M6 3H18"/><path d="M5 21H19L17 8H7L5 21Z"/></svg> Experimental</span></span></label>
-                    <span class="tooltip-trigger">?<span class="tooltip-content">Switches to a third-person camera that follows your character around LEGO Island.</span></span>
-                </div>
-            </div>
+    <ConfigSection id="extensions" title="Extensions" {openSection} {toggleSection}>
+        <div class="toggle-group">
+            {#each options as option}
+                {@const audio = option.name === 'HD Audio'}
+                {@const locked = audio ? hdAudioLocked : option.file && $extraAssets && !$extraAssets.includes(option.file)}
+                {@const reason = audio && $settings['HD Audio'] ? 'This server only has the HD Audio version.' : `This server doesn't have the ${option.label ?? option.name} files.`}
+                <SettingSwitch id={option.id} name={option.name} label={option.label ?? option.name}
+                    help={locked ? option.help + ' ' + reason : option.help}
+                    experimental={option.experimental} disabled={disabled || !!locked} />
+            {/each}
         </div>
-    </div>
-    <div class="config-section-card">
-        <button type="button" class="config-card-header" onclick={() => toggleSection('offline')}>Offline Play</button>
-        <div class="config-card-content" class:open={openSection === 'offline'}>
-            <div class="offline-play-grid">
-                <div class="offline-play-text">
-                    <p>Install the game for offline access. This will download all necessary files to your device (about 550MB).</p>
-                    <p class="offline-note">Note: browsers enforce strict storage quotas, especially in private/incognito windows.</p>
-                </div>
-                <div class="offline-play-controls">
-                    {#if !$swRegistration}
-                        <p class="offline-error">Not available in development mode.</p>
-                    {:else if $installState.installing}
-                        <div class="progress-circular" style="background: radial-gradient(var(--color-bg-input) 60%, transparent 61%), conic-gradient(var(--color-primary) {progressAngle}deg, var(--color-border-dark) {progressAngle}deg);">
-                            {Math.round($installState.progress)}%
-                        </div>
-                    {:else if $installState.installed}
-                        <ImageButton
-                            id="uninstall-btn"
-                            offSrc="images/uninstall_off.webp"
-                            onSrc="images/uninstall_on.webp"
-                            alt="Uninstall Game"
-                            onclick={handleUninstall}
-                        />
-                    {:else}
-                        <ImageButton
-                            id="install-btn"
-                            offSrc="images/install_off.webp"
-                            onSrc="images/install_on.webp"
-                            alt="Install Game"
-                            onclick={handleInstall}
-                        />
+    </ConfigSection>
+    <ConfigSection id="offline" title="Offline Play" {openSection} {toggleSection}>
+        <div class="offline-play-grid">
+            <div class="offline-play-text">
+                {#if $installState.installed}
+                    <p role="status">Ready to play offline (about {size}&nbsp;MB).</p>
+                    <p class="offline-note">Uninstalling this version keeps your saved games.</p>
+                {:else if $installState.installing}
+                    <p>Downloading game files…</p>
+                {:else}
+                    <p>Install the game and selected extras for offline play (about {size}&nbsp;MB).</p>
+                    {#if !$installState.error && $storageUnavailable}
+                        <p class="offline-note">Private windows may limit storage or clear downloads when you close them.</p>
                     {/if}
-                </div>
+                    {#if $installState.error}
+                        <p role="alert">{$installState.error}</p>
+                    {/if}
+                    {#if fileCount}
+                        <p class="offline-note">{fileCount} {fileCount === 1 ? 'file' : 'files'} left to download{#if remaining !== null && remaining !== size}&nbsp;(about {remaining}&nbsp;MB){/if}.</p>
+                    {/if}
+                {/if}
+            </div>
+            <div class="offline-play-controls">
+                {#if $swRegistration === null}
+                    <p class="offline-error">{development ? 'Not available in development mode.' : 'Offline play unavailable. Try reloading in a regular browser window.'}</p>
+                {:else if $installState.installing}
+                    <div class="progress-circular" role="progressbar" aria-label="Game download" aria-valuenow={progress}
+                        style:--progress={progress * 3.6 + 'deg'}>{progress}%</div>
+                {:else if $installState.installed}
+                    <ImageButton id="uninstall-btn" offSrc="images/uninstall_off.webp" width={122} height={144}
+                        onSrc="images/uninstall_on.webp" alt="Uninstall Game" onclick={handleUninstall} />
+                {:else if !fileCount}
+                    <p role="status">Checking files…</p>
+                {:else if $installState.error}
+                    <button type="button" class="preset-btn" onclick={handleInstall}>Retry download</button>
+                {:else}
+                    <ImageButton id="install-btn" offSrc="images/install_off.webp" width={94} height={166}
+                        onSrc="images/install_on.webp" alt="Install Game" onclick={handleInstall} />
+                {/if}
             </div>
         </div>
-    </div>
+    </ConfigSection>
 </div>
 
 <style>
@@ -101,10 +94,11 @@
 }
 
 .offline-note {
-    font-size: 0.75em;
-    color: #666;
+    color: var(--color-text-medium);
     margin-top: 8px;
 }
+
+.offline-play-text [role="alert"] { color: #ffaca4; }
 
 .offline-play-controls .offline-error {
     color: var(--color-primary);
@@ -139,7 +133,7 @@
     border-radius: 50%;
     background:
         radial-gradient(var(--color-bg-input) 60%, transparent 61%),
-        conic-gradient(var(--color-primary) 0deg, var(--color-border-dark) 0deg);
+        conic-gradient(var(--color-primary) var(--progress), var(--color-border-dark) var(--progress));
     align-items: center;
     justify-content: center;
     color: var(--color-text-light);

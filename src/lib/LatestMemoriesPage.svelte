@@ -3,10 +3,11 @@
 </script>
 
 <script>
-    import { actorThumbnails, latestMemoriesCache } from '../core/thumbnails.js';
+    import { currentPage } from '../stores.js';
+    import { actorThumbnails, latestMemoriesCache, latestMemoriesStatus, refreshLatestMemories } from '../core/thumbnails.js';
     import { AnimationTitles } from './multiplayer/animationCatalog.js';
     import { ActorDisplayNames } from '../core/savegame/actorConstants.js';
-    import { navigateToMemory, navigateTo, formatDateTime } from '../core/navigation.js';
+    import { navigateToMemory, formatDateTime } from '../core/navigation.js';
     import BackButton from './BackButton.svelte';
 
     const AV_CAP = 3;
@@ -26,17 +27,14 @@
         return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
     }
 
-    $: loading = $latestMemoriesCache === null;
+    $: if ($currentPage === 'latest-memories') refreshLatestMemories();
+    $: loading = $latestMemoriesCache === null && $latestMemoriesStatus !== 'error';
     $: entries = $latestMemoriesCache || [];
 
     function handleCardClick(e, eventId) {
+        if (e.button !== 0 || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
         e.preventDefault();
         navigateToMemory(eventId);
-    }
-
-    function handleMemoriesLink(e) {
-        e.preventDefault();
-        navigateTo('memories');
     }
 </script>
 
@@ -66,11 +64,14 @@
         <img class="hero-avatar" src="images/nick_closeup.webp" alt="Nick Brick" />
         <div class="hero-text">
             <h1>Latest Memories</h1>
-            <p class="hero-subtitle">Players across the island are reenacting animations together in multiplayer. Here are the most recent ones. Want to start collecting your own? Visit <a href="/#memories" onclick={handleMemoriesLink}>Nick Brick's Memories</a> to learn more.</p>
+            <p class="hero-subtitle">Players across the island are reenacting animations together in multiplayer. Here are the most recent ones. Want to start collecting your own? Visit <a href="/#memories">Nick Brick's Memories</a> to learn more.</p>
         </div>
     </div>
 
     <!-- Content -->
+    {#if $latestMemoriesStatus === 'error'}
+        <p role="alert">Couldn’t load the latest memories. <button class="retry" onclick={refreshLatestMemories}>Try again</button></p>
+    {/if}
     {#if loading}
         <div class="feed-list">
             {#each Array(10) as _}
@@ -87,6 +88,8 @@
                 </div>
             {/each}
         </div>
+    {:else if $latestMemoriesCache?.length === 0}
+        <p>No memories to watch yet.</p>
     {:else}
         <div class="feed-list">
             {#each entries as entry}
@@ -116,6 +119,16 @@
 </div>
 
 <style>
+    .retry {
+        font: inherit;
+        color: var(--color-primary);
+        background: none;
+        border: 0;
+        padding: 0;
+        text-decoration: underline;
+        cursor: pointer;
+    }
+
     .latest-inner {
         display: flex;
         flex-direction: column;
@@ -146,7 +159,7 @@
     }
 
     .hero-text h1 {
-        font-size: 1.05em;
+        font-size: 19px;
         font-weight: 700;
         color: var(--color-text-light);
         margin: 0;
@@ -154,7 +167,7 @@
     }
 
     .hero-subtitle {
-        font-size: 0.75em;
+        font-size: 14px;
         color: var(--color-text-muted);
         margin: 4px 0 0;
         line-height: 1.4;
@@ -207,12 +220,10 @@
     }
 
     .card-title {
-        font-size: 0.85em;
+        font-size: 14px;
         font-weight: 600;
         color: var(--color-text-light);
-        overflow: hidden;
-        text-overflow: ellipsis;
-        white-space: nowrap;
+        overflow-wrap: anywhere;
         line-height: 1.3;
     }
 
@@ -225,14 +236,14 @@
     }
 
     .card-name {
-        font-size: 0.72em;
+        font-size: 13px;
         color: var(--color-text-medium);
         overflow: hidden;
         text-overflow: ellipsis;
     }
 
     .card-char {
-        font-size: 0.9em;
+        font-size: 12px;
         color: var(--color-text-muted);
         margin-left: 3px;
     }
@@ -241,18 +252,18 @@
         color: var(--color-text-muted);
         margin: 0 5px;
         flex-shrink: 0;
-        font-size: 0.72em;
+        font-size: 12px;
     }
 
     .card-more {
-        font-size: 0.68em;
+        font-size: 12px;
         color: var(--color-text-muted);
         margin-left: 5px;
         flex-shrink: 0;
     }
 
     .card-time {
-        font-size: 0.65em;
+        font-size: 12px;
         color: var(--color-text-muted);
         white-space: nowrap;
         line-height: 1.3;
@@ -289,14 +300,14 @@
     }
 
     .card-av-fallback {
-        font-size: 11px;
+        font-size: 12px;
         font-weight: 700;
         color: var(--color-text-muted);
         text-transform: uppercase;
     }
 
     .card-av-overflow {
-        font-size: 9px;
+        font-size: 11px;
         font-weight: 700;
         color: var(--color-text-muted);
         background: var(--color-border-dark);
@@ -344,10 +355,6 @@
 
     /* --- Responsive --- */
     @media (max-width: 480px) {
-        .hero-text h1 {
-            font-size: 0.9em;
-        }
-
         .hero-avatar {
             width: 48px;
             height: 48px;

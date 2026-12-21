@@ -24,7 +24,7 @@
 
 <button class="fab" class:active class:disabled class:reconnecting class:failed={connectionFailed}
     onclick={onclick}
-    {title}>
+    {title} aria-label={title} aria-expanded={active} {disabled}>
     {#if reconnecting}
         <span class="fab-status-dot pulse"></span>
     {:else if connectionFailed}

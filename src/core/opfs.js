@@ -48,6 +48,20 @@ export async function fileExists(filename) {
     return handle !== null;
 }
 
+// Sync can replace absent files, so distinguish a missing entry from failed
+// access to an existing one. Propagate errors after opening the handle, too.
+export async function readStoredFile(root, filename) {
+    if (!root) throw new Error('Device storage unavailable');
+    let handle;
+    try {
+        handle = await root.getFileHandle(filename);
+    } catch (error) {
+        if (error.name === 'NotFoundError') return null;
+        throw error;
+    }
+    return handle.getFile();
+}
+
 /**
  * Read a binary file from OPFS
  * @param {string} filename - Name of the file
@@ -55,11 +69,8 @@ export async function fileExists(filename) {
  */
 export async function readBinaryFile(filename) {
     try {
-        const handle = await getFileHandle(filename, false);
-        if (!handle) return null;
-
-        const file = await handle.getFile();
-        return await file.arrayBuffer();
+        const file = await readStoredFile(await getOpfsRoot(), filename);
+        return file ? await file.arrayBuffer() : null;
     } catch (e) {
         console.error('Failed to read binary file:', e);
         return null;
@@ -119,7 +130,7 @@ export async function writeBinaryFile(filename, data, silent = false, toastMsg =
                 resolve(true);
             } else {
                 console.error(e.data.message);
-                showToast('Failed to save ' + filename, { error: true, duration: 4000 });
+                if (!silent) showToast('Failed to save ' + filename, { error: true, duration: 4000 });
                 resolve(false);
             }
         };
@@ -128,7 +139,7 @@ export async function writeBinaryFile(filename, data, silent = false, toastMsg =
             console.error('An error occurred in the file-saving worker:', e.message);
             URL.revokeObjectURL(workerUrl);
             worker.terminate();
-            showToast('Failed to save ' + filename, { error: true, duration: 4000 });
+            if (!silent) showToast('Failed to save ' + filename, { error: true, duration: 4000 });
             resolve(false);
         };
     });

@@ -1,7 +1,8 @@
 // IndexedDB-based memory persistence for animation completions
+import { postSync, queueSync } from './sync-status.js';
 import { memoryUnlocks, memoryCompletions } from '../stores.js';
-import { authSession, authReady } from './auth.js';
-import { API_URL } from './config.js';
+import { authSession } from './auth.js';
+import { showToast } from './toast.js';
 import { getConfigLanguage } from './opfs.js';
 
 const DB_NAME = 'isle-pizza-memories';
@@ -26,16 +27,6 @@ export async function initMemories() {
         });
         await rebuildStores();
 
-        // Wait for initial auth check to complete, then sync if logged in.
-        // authReady resolves once regardless of timing — no race conditions.
-        currentSession = await authReady;
-        if (currentSession) {
-            await syncWithServer();
-        }
-
-        // Watch subsequent auth transitions (login/logout after init).
-        // The subscription fires immediately with the current value — if it
-        // matches what authReady gave us, it's a no-op.
         authSession.subscribe(session => {
             if (session === undefined) return;
 
@@ -44,11 +35,14 @@ export async function initMemories() {
             currentSession = session;
 
             if (wasLoggedIn === nowLoggedIn) return;
-            if (nowLoggedIn) syncWithServer();
+            if (nowLoggedIn) retryMemorySync();
             else clearLocalMemories();
         });
     } catch (e) {
+        memoryCompletions.set([]);
+        memoryUnlocks.set(new Set());
         console.error('[Memory] Failed to open IndexedDB:', e);
+        showToast('Memories can’t be saved in this browser. Enable site storage and reload.', { error: true, duration: 6000 });
     }
 }
 
@@ -82,7 +76,7 @@ export async function recordCompletion(animIndex, eventId, participants) {
         await rebuildStores();
 
         if (currentSession && participants.length > 0) {
-            reportToServer(animIndex, eventId, participants, language);
+            queueSync('memories', () => reportToServer({ animIndex, eventId, participants, language }), syncWithServer);
         }
     } catch (e) {
         console.error('[Memory] Failed to record completion:', e);
@@ -109,15 +103,15 @@ async function rebuildStores() {
 /**
  * Mark completions as synced to server by eventId.
  */
-async function markAsSynced(eventIdSet) {
-    if (!db || eventIdSet.size === 0) return;
+async function markAsSynced(confirmed) {
+    if (!db || confirmed.size === 0) return;
     const tx = db.transaction(STORE_NAME, 'readwrite');
     const store = tx.objectStore(STORE_NAME);
     const req = store.openCursor();
     req.onsuccess = (e) => {
         const cursor = e.target.result;
         if (!cursor) return;
-        if (eventIdSet.has(cursor.value.eventId) && !cursor.value.synced) {
+        if (confirmed.has(cursor.value.eventId) && !cursor.value.synced) {
             cursor.update({ ...cursor.value, synced: true });
         }
         cursor.continue();
@@ -153,76 +147,57 @@ export async function clearLocalMemories() {
 
 // --- Server sync ---
 
-async function reportToServer(animIndex, eventId, participants, language) {
-    try {
-        const res = await fetch(`${API_URL}/api/memories`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            credentials: 'include',
-            body: JSON.stringify({ animIndex, eventId, participants, language })
-        });
-        if (res.ok) {
-            await markAsSynced(new Set([eventId]));
-            await rebuildStores();
-        }
-    } catch (e) {
-        console.warn('[Memory] Failed to report to server:', e);
-    }
+export function retryMemorySync() {
+    if (currentSession) return queueSync('memories', syncWithServer);
+}
+
+async function reportToServer(record) {
+    const owner = currentSession;
+    const result = await postSync('memories', record);
+    if (result?.ok !== true) throw new Error('Could not save memory');
+    if (owner !== currentSession) return;
+    await markAsSynced(new Set([record.eventId]));
+    await rebuildStores();
 }
 
 async function syncWithServer() {
-    if (!db) return;
-    try {
-        const localCompletions = await rebuildStores();
+    const owner = currentSession;
+    const localCompletions = await rebuildStores();
 
-        const res = await fetch(`${API_URL}/api/memories/sync`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            credentials: 'include',
-            body: JSON.stringify({
-                completions: localCompletions.map(c => ({
-                    ...c,
-                    language: c.language || 'en'
-                }))
-            })
-        });
+    if (owner !== currentSession) return;
+    const { completions: serverCompletions } = await postSync('memories/sync', {
+        completions: localCompletions.map(({ animIndex, eventId, t, participants, language }) => ({
+            animIndex, eventId, t, participants, language: language || 'en'
+        }))
+    });
+    if (owner !== currentSession) return;
+    if (!Array.isArray(serverCompletions)) throw new Error('Missing memories');
 
-        if (!res.ok) return;
+    // Merge server-only completions into IndexedDB
+    const localEventIds = new Set(localCompletions.map(c => c.eventId));
+    const tx = db.transaction(STORE_NAME, 'readwrite');
+    const store = tx.objectStore(STORE_NAME);
 
-        const { completions: serverCompletions } = await res.json();
-        if (!Array.isArray(serverCompletions)) return;
-
-        // Merge server-only completions into IndexedDB
-        const localEventIds = new Set(localCompletions.map(c => c.eventId));
-        const tx = db.transaction(STORE_NAME, 'readwrite');
-        const store = tx.objectStore(STORE_NAME);
-
-        for (const sc of serverCompletions) {
-            if (!localEventIds.has(sc.event_id)) {
-                store.add({
-                    animIndex: sc.anim_index,
-                    eventId: sc.event_id,
-                    t: sc.completed_at,
-                    participants: JSON.parse(sc.participants || '[]'),
-                    language: sc.language || 'en',
-                    synced: true
-                });
-            }
+    for (const sc of serverCompletions) {
+        if (!localEventIds.has(sc.event_id)) {
+            store.add({
+                animIndex: sc.anim_index,
+                eventId: sc.event_id,
+                t: sc.completed_at,
+                participants: JSON.parse(sc.participants || '[]'),
+                language: sc.language || 'en',
+                synced: true
+            });
         }
-
-        await new Promise((resolve, reject) => {
-            tx.oncomplete = resolve;
-            tx.onerror = (e) => reject(e.target.error);
-        });
-
-        // Mark all local records as synced (server accepted our data)
-        const allEventIds = new Set([
-            ...localCompletions.map(c => c.eventId),
-            ...serverCompletions.map(c => c.event_id)
-        ]);
-        await markAsSynced(allEventIds);
-        await rebuildStores();
-    } catch (e) {
-        console.warn('[Memory] Sync failed:', e);
     }
+
+    await new Promise((resolve, reject) => {
+        tx.oncomplete = resolve;
+        tx.onerror = (e) => reject(e.target.error);
+    });
+
+    const confirmed = new Set(serverCompletions.map(c => c.event_id));
+    await markAsSynced(confirmed);
+    await rebuildStores();
+    if (localCompletions.some(c => !confirmed.has(c.eventId))) throw new Error('Some memories were not accepted');
 }

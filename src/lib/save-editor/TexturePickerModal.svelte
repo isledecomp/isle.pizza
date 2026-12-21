@@ -3,6 +3,7 @@
     import { quantizeImage, squareTexture } from '../../core/savegame/imageQuantizer.js';
     import { saveCustomTexture, listCustomTextures, deleteCustomTexture } from '../../core/savegame/textureStorage.js';
     import Carousel from '../Carousel.svelte';
+    import Modal from '../Modal.svelte';
 
     export let textureInfo;
     export let palette = null;
@@ -15,18 +16,18 @@
     let fileInput;
     let activeTab = 'default';
     let selectedCustomId = null;
+    let uploadError = '';
+    let confirmDelete = false;
 
     // Dimensions from the first loaded default texture
     let targetWidth = 128;
     let targetHeight = 128;
 
-    onMount(async () => {
-        initDefaults();
-        await loadCustomTextures();
-    });
+    onMount(() => { loadCustomTextures(); });
 
-    function initDefaults() {
-        const source = defaults || [];
+    $: initDefaults(defaults || []);
+
+    function initDefaults(source) {
         defaultTextures = source.map(tex => ({
             ...tex,
             dataUrl: textureToDataUrl(tex)
@@ -81,6 +82,7 @@
     }
 
     function selectCustom(tex) {
+        confirmDelete = false;
         selectedCustomId = tex.id;
     }
 
@@ -100,9 +102,18 @@
         // Use the WDB palette (passed as prop) — this is the palette the game's
         // DirectDraw surface actually uses. Fall back to first default's palette.
         const targetPalette = palette || defaultTextures[0]?.palette;
-        if (!targetPalette) return;
+        uploadError = '';
+        confirmDelete = false;
+        if (!targetPalette) {
+            uploadError = 'The color palette hasn’t loaded. Try again in a moment.';
+            return;
+        }
 
         const img = new Image();
+        img.onerror = () => {
+            uploadError = 'This image couldn’t be opened. Try a PNG or JPEG.';
+            URL.revokeObjectURL(img.src);
+        };
         img.onload = async () => {
             const result = quantizeImage(img, targetWidth, targetHeight, targetPalette);
             const textureData = squareTexture({
@@ -119,6 +130,7 @@
                 await loadCustomTextures();
                 selectedCustomId = id;
             } catch (e) {
+                uploadError = 'We couldn’t save your texture. Make sure this site can store files in your browser.';
                 console.error('Failed to save custom texture:', e);
             }
 
@@ -132,56 +144,51 @@
 
     async function handleDelete() {
         if (!selectedCustomId) return;
+        if (!confirmDelete) {
+            confirmDelete = true;
+            return;
+        }
+        confirmDelete = false;
 
         try {
             await deleteCustomTexture(selectedCustomId);
             selectedCustomId = null;
             await loadCustomTextures();
         } catch (e) {
+            uploadError = 'This texture couldn’t be deleted. Try again.';
             console.error('Failed to delete custom texture:', e);
         }
     }
 
-    function handleBackdropClick(e) {
-        if (e.target === e.currentTarget) {
-            onClose();
-        }
-    }
-
-    function handleKeydown(e) {
-        if (e.key === 'Escape') {
-            onClose();
-        }
-    }
 </script>
 
-<svelte:window onkeydown={handleKeydown} />
-
-<!-- svelte-ignore a11y_click_events_have_key_events a11y_no_static_element_interactions -->
-<div class="modal-backdrop" onclick={handleBackdropClick}>
-    <div class="modal-panel">
-        <div class="modal-header">
-            <span class="modal-title">Select Texture</span>
-            <button type="button" class="modal-close" onclick={onClose}>&times;</button>
-        </div>
-
+<Modal title="Select texture" {onClose}>
+    <div class="editor-textures">
+        <h2>Select texture</h2>
         <div class="modal-tabs">
             <button
                 type="button"
                 class="config-tab-btn"
                 class:active={activeTab === 'default'}
-                onclick={() => activeTab = 'default'}
+                aria-pressed={activeTab === 'default'}
+                onclick={() => { activeTab = 'default'; confirmDelete = false; }}
             >Default</button>
             <button
                 type="button"
                 class="config-tab-btn"
                 class:active={activeTab === 'custom'}
+                aria-pressed={activeTab === 'custom'}
                 onclick={() => activeTab = 'custom'}
             >Custom</button>
         </div>
 
         <div class="modal-body">
             {#if activeTab === 'default'}
+                {#if !defaults}
+                    <div class="empty-state" role="status">Loading textures…</div>
+                {:else if !defaultTextures.length}
+                    <div class="empty-state">We couldn’t load the default textures. You can still add your own under Custom.</div>
+                {:else}
                     <div class="texture-grid">
                         {#each defaultTextures as tex}
                             <button
@@ -194,18 +201,21 @@
                             </button>
                         {/each}
                     </div>
+                {/if}
             {:else}
+                {#if uploadError}<p role="alert">{uploadError}</p>{/if}
                 {#if customTextures.length > 0}
                     <div class="custom-carousel">
                         <Carousel gap={8}>
-                            {#each customTextures as tex}
+                            {#each customTextures as tex, i}
                                 <button
                                     type="button"
                                     class="texture-thumb carousel-item"
                                     class:selected={selectedCustomId === tex.id}
+                                    aria-pressed={selectedCustomId === tex.id}
                                     onclick={() => selectCustom(tex)}
                                 >
-                                    <img src={tex.dataUrl} alt="Custom texture" />
+                                    <img src={tex.dataUrl} alt="Custom texture {i + 1}" />
                                 </button>
                             {/each}
                         </Carousel>
@@ -231,65 +241,31 @@
                             Apply
                         </button>
                         <button type="button" class="delete-btn" onclick={handleDelete}>
-                            Delete
+                            {confirmDelete ? 'Confirm delete' : 'Delete'}
                         </button>
                     </div>
                 {/if}
             {/if}
         </div>
     </div>
-</div>
+</Modal>
 
 <style>
-    .modal-backdrop {
-        position: fixed;
-        top: 0;
-        left: 0;
-        width: 100%;
-        height: 100%;
-        background: rgba(0, 0, 0, 0.7);
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        z-index: 1000;
-    }
-
-    .modal-panel {
-        background: var(--color-bg-panel);
-        border: 1px solid var(--color-border-medium);
+    :global(dialog:has(.editor-textures)) {
+        width: min(322px, calc(100vw - 28px));
+        padding: 0;
         border-radius: 8px;
-        max-width: 320px;
-        width: 90%;
+        background: var(--color-bg-panel);
+        line-height: normal;
     }
-
-    .modal-header {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        padding: 10px 14px;
+    .editor-textures h2 {
+        margin: 0;
+        padding: 14px;
+        font-size: 14px;
+        text-align: left;
         border-bottom: 1px solid var(--color-border-dark);
     }
-
-    .modal-title {
-        color: var(--color-text-light);
-        font-size: 0.9em;
-        font-weight: bold;
-    }
-
-    .modal-close {
-        background: none;
-        border: none;
-        color: var(--color-text-muted);
-        font-size: 1.4em;
-        cursor: pointer;
-        padding: 0;
-        line-height: 1;
-    }
-
-    .modal-close:hover {
-        color: var(--color-text-light);
-    }
-
+    .modal-tabs button { font-size: 13px; padding: 8px 12px; }
     .modal-tabs {
         display: flex;
         gap: 5px;
@@ -298,7 +274,7 @@
     }
 
     .modal-body {
-        padding: 14px;
+        padding: 10px 14px 14px;
     }
 
     .texture-grid {
@@ -347,9 +323,9 @@
 
     .empty-state {
         color: var(--color-text-muted);
-        font-size: 0.85em;
+        font-size: 14px;
         text-align: center;
-        padding: 20px 0;
+        padding: 18px 0;
     }
 
     .hidden-input {
@@ -360,7 +336,7 @@
         display: block;
         width: 100%;
         padding: 8px 0;
-        font-size: 0.85em;
+        font-size: 14px;
         font-family: inherit;
         color: var(--color-text-light);
         background: var(--gradient-panel);
@@ -384,7 +360,7 @@
     .apply-btn {
         flex: 1;
         padding: 8px 0;
-        font-size: 0.85em;
+        font-size: 14px;
         font-family: inherit;
         color: var(--color-text-light);
         background: var(--gradient-panel);
@@ -402,7 +378,7 @@
     .delete-btn {
         flex: 1;
         padding: 8px 0;
-        font-size: 0.85em;
+        font-size: 14px;
         font-family: inherit;
         color: var(--color-error, #e74c3c);
         background: var(--gradient-panel);

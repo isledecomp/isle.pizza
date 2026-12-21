@@ -3,6 +3,8 @@
     import { gameRunning, multiplayerRoom, multiplayerPlayerCount, thirdPersonEnabled, showNameBubbles, allowCustomize, connectionStatus, animationState, memoryUnlocks } from '../../stores.js';
     import { resolveCluster, ClusterAnimIndices } from './animationCatalog.js';
     import { keepVisible } from '../../core/keep-visible.js';
+    import { shareLink } from '../shareLink.js';
+    import CopyLinkModal from '../CopyLinkModal.svelte';
     import { emoteOptions, walkOptions, idleOptions, settingsItems } from './constants.js';
     import MultiplayerHotbar from './MultiplayerHotbar.svelte';
     import MultiplayerFab from './MultiplayerFab.svelte';
@@ -15,6 +17,7 @@
     let activeEmote = -1;
     let badgeBump = false;
     let shareFeedback = '';
+    let manualCopyUrl = '';
     let prevPlayerCount = null;
     let isDesktop = false;
 
@@ -50,7 +53,7 @@
     });
 
     $: reconnecting = $connectionStatus === 'reconnecting';
-    $: connectionFailed = $connectionStatus === 'failed';
+    $: connectionFailed = $connectionStatus === 'failed' || $connectionStatus === 'rejected';
     $: disabled = $multiplayerPlayerCount == null || reconnecting || connectionFailed;
 
     // Close mobile UI when toolbar becomes disabled
@@ -117,7 +120,13 @@
     function handleMultiTouch(e) {
         if (e.isPrimary || e.pointerType !== 'touch') return;
         const btn = e.target.closest('button:not(:disabled)');
-        if (btn) btn.click();
+        if (btn) btn.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 }));
+    }
+
+    // Pointer users go straight back to playing. Keyboard users keep their
+    // place in the toolbar when activating a control with Enter or Space.
+    function handleToolbarClick(event) {
+        if (event.detail && event.target.closest('button')) refocusCanvas();
     }
 
     function refocusCanvas() {
@@ -155,17 +164,10 @@
 
     async function handleShare() {
         const url = `${window.location.origin}/#r/${$multiplayerRoom}`;
-        if (navigator.share && matchMedia('(pointer: coarse)').matches) {
-            try {
-                await navigator.share({ text: "Let's play LEGO Island together!", url });
-                showShareFeedback('Shared!');
-            } catch { /* user cancelled */ }
-        } else {
-            try {
-                await navigator.clipboard.writeText(url);
-                showShareFeedback('Link copied!');
-            } catch { /* ignore */ }
-        }
+        const result = await shareLink(url, "Let's play LEGO Island together!");
+        if (result === 'shared') showShareFeedback('Shared!');
+        if (result === 'copied') showShareFeedback('Link copied!');
+        if (result === 'manual') manualCopyUrl = url;
     }
 
     function handleFabClick() {
@@ -178,7 +180,7 @@
 
 {#if $gameRunning && $multiplayerRoom}
     <!-- svelte-ignore a11y_no_static_element_interactions -->
-    <div use:keepVisible onpointerdown={handleMultiTouch}>
+    <div class="multiplayer-overlay" use:keepVisible onpointerdown={handleMultiTouch} onclickcapture={handleToolbarClick}>
         {#if isDesktop}
             <!-- Desktop: hotbar always in DOM so it can animate in/out -->
             <MultiplayerHotbar
@@ -198,7 +200,7 @@
 
             <!-- Minimal badge when hotbar is disabled -->
             {#if disabled}
-                <div class="desktop-badge" class:bump={badgeBump} class:reconnecting class:failed={connectionFailed}>
+                <div class="desktop-badge" role="status" class:bump={badgeBump} class:reconnecting class:failed={connectionFailed}>
                     {#if reconnecting}
                         <span class="status-dot pulse"></span>
                         <span class="status-text">Reconnecting</span>
@@ -241,9 +243,17 @@
         {/if}
         <CountdownOverlay animations={anims} />
     </div>
+    {#if manualCopyUrl}
+        <CopyLinkModal url={manualCopyUrl} onClose={() => manualCopyUrl = ''} />
+    {/if}
 {/if}
 
 <style>
+    .multiplayer-overlay :global(button:focus-visible) {
+        outline: 2px solid var(--color-primary);
+        outline-offset: -3px;
+    }
+
     .desktop-badge {
         position: fixed;
         bottom: 8px;

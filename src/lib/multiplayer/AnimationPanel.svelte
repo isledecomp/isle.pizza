@@ -89,24 +89,22 @@
 
     let listEl;
 
-    function handleClick(anim) {
+    function handleClick(anim, event) {
         const joining = !isInterested(anim);
         onToggleInterest(anim.animIndex);
         // Scroll to top when joining so the user follows the item as it moves up
         const el = scrollContainer || listEl;
-        if (joining && el) {
+        if (joining && el && event.detail) {
             el.scrollTo({ top: 0, behavior: 'smooth' });
         }
-        // Refocus the game canvas so arrow keys don't scroll the list
-        document.getElementById('canvas')?.focus();
     }
 </script>
 
-<div class="anim-panel" onfocusin={() => document.getElementById('canvas')?.focus()}>
-    <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-    <div class="anim-list" tabindex="-1" bind:this={listEl}>
+<div class="anim-panel">
+    <div class="anim-list" bind:this={listEl}>
         {#each sorted as anim (anim.animIndex)}
-            <button class="anim-row" tabindex="-1" animate:flip={{ duration: 250 }}
+            <button class="anim-row" aria-pressed={isInterested(anim)}
+                animate:flip={{ duration: 250 }}
                 class:eligible={anim.eligible && anim.sessionState === 0}
                 class:interested={isInterested(anim)}
                 class:dimmed={!anim.eligible && !anim.atLocation && anim.sessionState === 0}
@@ -115,7 +113,7 @@
                 class:playing={anim.sessionState === 3}
                 class:joinable={anim.sessionState >= 1 && anim.canJoin && !anim.localInSession}
                 disabled={isClickDisabled(anim)}
-                onclick={() => handleClick(anim)}>
+                onclick={(e) => handleClick(anim, e)}>
                 <div class="row-left">
                     <span class="anim-name-row">
                         <span class="anim-name">{AnimationTitles[anim.animIndex] || anim.name}</span>

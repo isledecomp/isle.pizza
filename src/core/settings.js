@@ -1,8 +1,8 @@
 // Game settings: the values written to isle.ini, loaded from OPFS at startup.
 // The Configure page is a view of this store; everything else reads from it.
 import { writable, get } from 'svelte/store';
-import { opfsDisabled, configVersion } from '../stores.js';
-import { getOpfsRoot, getFileHandle, writeTextFile, CONFIG_FILE } from './opfs.js';
+import { gameRunning, opfsDisabled, startingGame } from '../stores.js';
+import { getOpfsRoot, readStoredFile, writeTextFile, CONFIG_FILE } from './opfs.js';
 import { getMsaaSamples, getMaxAnisotropy } from './webgl.js';
 
 export const SOFTWARE_RENDERER = '0 0x682656f3 0x0 0x0 0x2000000';
@@ -22,6 +22,7 @@ export const EXTRAS = [
 ];
 
 export const settings = writable(null);
+export const settingsReadable = writable(false);
 
 // Versions of the game the dev server has files for (written by prepare:assets);
 // null means every version, as on isle.pizza.
@@ -33,6 +34,7 @@ export const extraAssets = writable(null);
 
 let fields = null;
 let resolveReady;
+export let settingsLoaded = false;
 export const settingsReady = new Promise(resolve => { resolveReady = resolve; });
 
 function anisotropyOptions(maxAnisotropy) {
@@ -121,7 +123,9 @@ function parseIni(text) {
 }
 
 function applyIni(state, text) {
-    const config = parseIni(text);
+    // An empty SI Loader section is omitted when the last extra is turned off.
+    // A synced file without these entries must clear the previous choices.
+    const config = { files: '', directives: '', ...parseIni(text) };
     const next = { ...state };
     const byName = Object.fromEntries(getFields().map(field => [field.name, field]));
 
@@ -200,7 +204,7 @@ export function getSiFiles(state) {
     return siFiles;
 }
 
-function serializeSettings(state, multiplayer = null) {
+export function serializeSettings(state, multiplayer = null) {
     let iniContent = '[isle]\n';
 
     for (const field of getFields()) {
@@ -248,34 +252,123 @@ function serializeSettings(state, multiplayer = null) {
     return iniContent;
 }
 
-async function readIni() {
-    const handle = await getFileHandle(CONFIG_FILE, false);
-    if (!handle) return null;
-    const file = await handle.getFile();
-    return (await file.text()) || null;
+export async function readIni(root) {
+    const file = await readStoredFile(root, CONFIG_FILE);
+    return (await file?.text()) || null;
 }
 
-async function writeSettings(silent, multiplayer) {
-    const iniContent = serializeSettings(get(settings), multiplayer);
+// A new device can have different defaults and may not even expose all the
+// same controls (touch, MSAA, etc.). Overlay only the options the user edited.
+export function mergeConfigEdits(text, edits) {
+    const state = { ...applyIni(defaultSettings(), text), ...edits };
+    const [updated, extensions] = serializeSettings(state).split('[extensions]');
+    const [original, previousExtensions] = text.split('[extensions]');
+    const values = parseIni(original);
+    const edited = parseIni(updated);
+    for (const key of Object.keys(edits)) {
+        if (key in edited) values[key] = edited[key];
+    }
+    let result = '[isle]\n';
+    for (const [key, value] of Object.entries(values)) result += `${key}=${value}\n`;
+    // SI Loader files and directives represent multiple independent toggles.
+    const extrasChanged = EXTRAS.some(name => name !== 'HD Audio' && name in edits);
+    return result + '[extensions]' + (extrasChanged || !previousExtensions ? extensions : previousExtensions);
+}
+
+let savedSettings;
+// A preset explicitly selects every field it controls, even if some values
+// already match this device's defaults. Keep those fields through a retry.
+const pendingPresetFields = new Set();
+
+async function writeSettings(silent, multiplayer, sync = false) {
+    const state = { ...get(settings) };
+    const iniContent = serializeSettings(state, multiplayer);
     const result = await writeTextFile(CONFIG_FILE, iniContent, silent);
-    if (result) {
+    // Initial defaults and room-specific launch files aren't preference edits.
+    if (result && sync) {
+        const changes = Object.fromEntries(Object.entries(state).filter(([key, value]) =>
+            pendingPresetFields.has(key) || savedSettings[key] !== value
+        ));
+        pendingPresetFields.clear();
+        savedSettings = state;
         window.dispatchEvent(new CustomEvent('opfs-config-written', {
-            detail: { iniText: iniContent }
+            detail: { iniText: iniContent, changes }
         }));
     }
     return result;
 }
 
-export async function saveSettings({ silent = false, multiplayer = null } = {}) {
-    await settingsReady;
-    return writeSettings(silent, multiplayer);
+// The OPFS sync handle is exclusive. Serialize edits, cloud downloads and launch.
+let lastWrite = settingsReady;
+
+function queueWrite(task) {
+    lastWrite = lastWrite.then(task, task);
+    return lastWrite;
+}
+
+// Keep a multi-file restore together. Play can wait for local writes already
+// in progress, but never waits for the session lookup or the cloud request.
+let restoring;
+export async function restoreBeforeLaunch(task) {
+    if (get(startingGame) || get(gameRunning)) return false;
+    restoring = task();
+    try {
+        await restoring;
+    } finally {
+        restoring = null;
+    }
+}
+
+export function saveSettings({ silent = false, multiplayer = null, sync = true, presetFields = [] } = {}) {
+    return queueWrite(async () => {
+        for (const field of presetFields) pendingPresetFields.add(field);
+        if (restoring) await restoring.catch(() => {});
+        if (!get(settingsReadable)) {
+            await reloadSettings();
+            if (!get(settingsReadable)) return false;
+        }
+        return writeSettings(silent, multiplayer, sync);
+    });
+}
+
+export function applyCloudConfig(text, isCurrent) {
+    const write = queueWrite(async () => {
+        // Sign-in can finish after Play. Keep the config the engine is about to
+        // read (including the selected island) until the next page load.
+        if (!isCurrent() || get(startingGame) || get(gameRunning)) return;
+        if (!await writeTextFile(CONFIG_FILE, text, true)) throw new Error('Could not store settings');
+        // A queued edit or launch already has newer settings in the store.
+        if (lastWrite === write && isCurrent()) {
+            settings.update(state => applyIni(state, text));
+            savedSettings = { ...get(settings) };
+            settingsReadable.set(true);
+            return true;
+        }
+    });
+    return write;
+}
+
+// A different tab may have changed isle.ini. Do not replace an unsaved edit,
+// or apply a stale read after the user has already made another change.
+export async function refreshSettings() {
+    if (!get(settingsReadable) || get(startingGame) || get(gameRunning)) return;
+    const pending = lastWrite;
+    if (await pending.catch(() => false) === false || pending !== lastWrite) return;
+    await reloadSettings();
 }
 
 export async function reloadSettings() {
+    const revision = lastWrite;
     try {
-        const text = await readIni();
+        const text = await readIni(await getOpfsRoot());
+        if (revision !== lastWrite) return;
         if (text) settings.update(state => applyIni(state, text));
+        fitLanguage();
+        savedSettings = { ...get(settings) };
+        settingsReadable.set(true);
     } catch (e) {
+        if (revision !== lastWrite) return;
+        settingsReadable.set(false);
         console.error('Config read failed, keeping existing data:', e);
     }
 }
@@ -291,25 +384,18 @@ export async function initSettings() {
         fitLanguage();
     } else {
         try {
-            const text = await readIni();
-            if (text) {
-                settings.update(state => applyIni(state, text));
-                if (fitLanguage()) await writeSettings(true, null);
-            } else {
-                fitLanguage();
-                // Save defaults silently (no toast on initial creation)
-                await writeSettings(true, null);
-            }
+            const text = await readIni(root);
+            if (text) settings.update(state => applyIni(state, text));
+            const languageChanged = fitLanguage();
+            savedSettings = { ...get(settings) };
+            settingsReadable.set(true);
+            if (!text || languageChanged) await writeSettings(true, null);
         } catch (e) {
             // Read error — do NOT overwrite config with defaults
             console.error('Config read failed, keeping existing data:', e);
         }
     }
 
+    settingsLoaded = true;
     resolveReady();
-
-    // Cloud sync rewrote isle.ini; take its values on top of the current ones.
-    configVersion.subscribe(version => {
-        if (version && !get(opfsDisabled)) reloadSettings();
-    });
 }

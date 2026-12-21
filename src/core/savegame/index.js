@@ -323,8 +323,8 @@ export async function updateSaveSlot(slotNumber, updates) {
         return slot;
     }
 
-    // Save the modified buffer
-    const success = await saveSaveSlot(slotNumber, newBuffer);
+    // Routine autosaves stay quiet. Storage errors still surface in the editor.
+    const success = await saveSaveSlot(slotNumber, newBuffer, true);
     if (!success) {
         console.error('Failed to save slot');
         return null;
@@ -368,7 +368,7 @@ export async function updatePlayerName(playerIndex, newName) {
 
     // Serialize and save
     const buffer = serializer.serialize();
-    const success = await writeBinaryFile(PLAYERS_FILE, buffer, false, 'Save updated');
+    const success = await writeBinaryFile(PLAYERS_FILE, buffer, true);
 
     if (success) {
         // Clear cache so next load gets fresh data

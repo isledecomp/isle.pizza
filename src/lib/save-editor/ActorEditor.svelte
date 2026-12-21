@@ -1,5 +1,6 @@
 <script>
     import { onMount, onDestroy } from 'svelte';
+    import { disposePreview } from './PreviewPanel.svelte';
     import { ActorRenderer } from '../../core/rendering/ActorRenderer.js';
     import { buildGlobalPartsMap, buildPartsMap, collectAllRois } from '../../core/formats/WdbParser.js';
     import { getWdb } from '../../core/wdbCache.js';
@@ -9,9 +10,11 @@
     import EditorPreview from './EditorPreview.svelte';
 
     export let slot;
+    export let onReady;
     export let onUpdate = () => {};
 
     let canvas;
+    let disposed = false;
     let renderer = null;
     let loading = true;
     let error = null;
@@ -22,14 +25,28 @@
     let vehiclePartsMap = null;
     let vehicleTextures = null;
 
-    let actorIndex = 0;
+    export let actorIndex = 0;
     let loadedActorKey = null;
     let showVehicle = false;
 
     const soundPlayer = createSoundPlayer();
 
     $: actorInfo = ActorInfoInit[actorIndex];
-    $: actorName = ActorDisplayNames[actorIndex] || actorInfo?.name || 'Unknown';
+    const actions = {
+        [Actor.PEPPER]: 'Change hat',
+        [Actor.MAMA]: 'Change sound',
+        [Actor.PAPA]: 'Change movement',
+        [Actor.NICK]: 'Change color',
+        [Actor.LAURA]: 'Change mood'
+    };
+    const parts = [
+        [ActorPart.INFOHAT, 'Hat'], [ActorPart.INFOGRON, 'Shirt'],
+        [ActorPart.ARMLFT, 'Left arm'], [ActorPart.ARMRT, 'Right arm'],
+        [ActorPart.LEGLFT, 'Left leg'], [ActorPart.LEGRT, 'Right leg']
+    ];
+    let selectedPart = ActorPart.INFOGRON;
+    $: player = slot.header.actorId;
+    $: canEdit = player !== Actor.PEPPER || actorInfo.parts[ActorPart.INFOHAT].partNameIndices;
     $: charState = slot?.characters?.[actorIndex];
     $: vehicleInfo = ActorVehicles[actorIndex] || null;
     $: vehicleName = vehicleInfo ? VehicleDisplayNames[vehicleInfo.vehicleModel] : null;
@@ -53,6 +70,7 @@
     onMount(async () => {
         try {
             const { wdbParser, wdbData } = await getWdb();
+            if (disposed) return;
 
             if (wdbData.globalParts) {
                 globalPartsMap = buildGlobalPartsMap(wdbData.globalParts);
@@ -105,22 +123,23 @@
 
             renderer = new ActorRenderer(canvas);
             loadCurrentActor();
-            renderer.start();
+            onReady(renderer);
             loading = false;
         } catch (e) {
             console.error('ActorEditor initialization error:', e);
-            error = e.message;
+            error = true;
             loading = false;
         }
     });
 
     onDestroy(() => {
-        renderer?.dispose();
+        disposed = true;
+        disposePreview(renderer);
         soundPlayer.dispose();
     });
 
     // Reload actor when index, character state, or vehicle toggle changes
-    $: if (renderer && !loading && actorInfo && charState) {
+    $: if (renderer && !loading && !error && actorInfo && charState) {
         if (actorKey(slot?.slotNumber, actorIndex, charState, showVehicle) !== loadedActorKey) {
             loadCurrentActor();
         }
@@ -139,21 +158,9 @@
         loadedActorKey = actorKey(slot?.slotNumber, actorIndex, slot.characters[actorIndex], showVehicle);
     }
 
-    function prevActor() {
-        actorIndex = actorIndex > 0 ? actorIndex - 1 : ActorInfoInit.length - 1;
-        showVehicle = false;
-        loadedActorKey = null;
-    }
-
-    function nextActor() {
-        actorIndex = actorIndex < ActorInfoInit.length - 1 ? actorIndex + 1 : 0;
-        showVehicle = false;
-        loadedActorKey = null;
-    }
-
     function handleCanvasClick(event) {
         if (!renderer || !slot?.characters || !charState) return;
-        if (renderer.wasDragged()) return;
+        if (event && renderer.wasDragged()) return;
 
         const playerId = slot.header?.actorId;
         let acted = false;
@@ -161,10 +168,14 @@
 
         switch (playerId) {
             case Actor.PEPPER: switchVariant(); acted = true; break;
-            case Actor.MAMA: switchSound(); acted = true; break;
-            case Actor.PAPA: clickMove = switchMove(); acted = true; break;
+            case Actor.MAMA: cycleField('sound', 9); acted = true; break;
+            case Actor.PAPA:
+                cycleField('move', 4);
+                clickMove = (charState.move + 1) % 4;
+                acted = true;
+                break;
             case Actor.NICK: acted = switchColor(event); break;
-            case Actor.LAURA: switchMood(); acted = true; break;
+            case Actor.LAURA: cycleField('mood', 4); acted = true; break;
         }
 
         if (!acted) return;
@@ -192,35 +203,21 @@
         }
     }
 
+    function cycleField(field, count, fallback = 0) {
+        const characterIndex = actorIndex;
+        onUpdate(save => {
+            const current = save.characters[characterIndex][field] ?? fallback;
+            return { character: { characterIndex, field, value: (current + 1) % count } };
+        });
+    }
+
     function switchVariant() {
         const part = actorInfo.parts[ActorPart.INFOHAT];
-        if (!part.partNameIndices) return;
-
-        const maxIdx = part.partNameIndices.length;
-        const nextIdx = (charState.hatPartNameIndex + 1) % maxIdx;
-
-        onUpdate({
-            character: { characterIndex: actorIndex, field: 'hatPartNameIndex', value: nextIdx }
-        });
-    }
-
-    function switchSound() {
-        const nextSound = (charState.sound + 1) % 9;
-        onUpdate({
-            character: { characterIndex: actorIndex, field: 'sound', value: nextSound }
-        });
-    }
-
-    function switchMove() {
-        const nextMove = (charState.move + 1) % 4;
-        onUpdate({
-            character: { characterIndex: actorIndex, field: 'move', value: nextMove }
-        });
-        return nextMove;
+        if (part.partNameIndices) cycleField('hatPartNameIndex', part.partNameIndices.length);
     }
 
     function switchColor(event) {
-        let partIdx = renderer.getClickedPart(event);
+        let partIdx = event ? renderer.getClickedPart(event) : selectedPart;
         if (partIdx < 0) return false;
 
         // Remap clicked part to the part that owns its color
@@ -246,21 +243,8 @@
         const part = actorInfo.parts[partIdx];
         if (!part.nameIndices) return false;
 
-        const currentIdx = charState[field] ?? part.nameIndex;
-        const maxIdx = part.nameIndices.length;
-        const nextIdx = (currentIdx + 1) % maxIdx;
-
-        onUpdate({
-            character: { characterIndex: actorIndex, field, value: nextIdx }
-        });
+        cycleField(field, part.nameIndices.length, part.nameIndex);
         return true;
-    }
-
-    function switchMood() {
-        const nextMood = (charState.mood + 1) % 4;
-        onUpdate({
-            character: { characterIndex: actorIndex, field: 'mood', value: nextMood }
-        });
     }
 
     function resetActor() {
@@ -284,29 +268,35 @@
 </script>
 
 <EditorPreview
-    tooltipText="Click to customize based on your current character. Navigate between all 66 game actors using the arrows. Changes are automatically saved."
+    count={ActorInfoInit.length}
+    nameDisplay={ActorDisplayNames[actorIndex] || actorInfo.name}
+    index={actorIndex}
+    onSelect={i => { actorIndex = i; showVehicle = false; }}
+    action={canEdit ? actions[player] : ''}
+    hint={canEdit ? (player === Actor.NICK ? 'Choose a body part to change its color.' : 'Drag to rotate. Select the actor to make a change.')
+        : 'This actor has no alternate hats. Choose a different character under Player.'}
     onResetCamera={() => renderer?.resetView()}
     onCanvasReady={(el) => canvas = el}
     {loading}
     {error}
     onCanvasClick={handleCanvasClick}
-    canvasLabel="Customize actor"
-    onPrev={prevActor}
-    onNext={nextActor}
-    indexDisplay="{actorIndex + 1} / {ActorInfoInit.length}"
-    nameDisplay={actorName}
     showReset={!isDefault && !loading && !error}
     onReset={resetActor}
 >
+    <svelte:fragment slot="options">
+        {#if player === Actor.NICK}
+            <select bind:value={selectedPart} aria-label="Body part">
+                {#each parts as [id, label]}
+                    <option value={id}>{label}</option>
+                {/each}
+            </select>
+        {/if}
+    </svelte:fragment>
     <svelte:fragment slot="side-buttons">
         {#if vehicleInfo}
-            <button
-                type="button"
-                class="side-btn"
-                class:active={showVehicle}
-                onclick={() => { showVehicle = !showVehicle; }}
-                title={showVehicle ? 'Show without vehicle' : `Show with ${vehicleName}`}
-            >
+            <button type="button" class="side-btn" class:active={showVehicle}
+                aria-pressed={showVehicle} onclick={() => showVehicle = !showVehicle}
+                aria-label="Show {vehicleName}" title="{showVehicle ? 'Hide' : 'Show'} {vehicleName}">
                 <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor">
                     <path d="M4 12.5a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3zm8 0a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3zM5.5 11h5V9.5L13 8l-1-3H4L2.5 8l2.5 1.5V11h.5z"/>
                 </svg>
@@ -314,4 +304,3 @@
         {/if}
     </svelte:fragment>
 </EditorPreview>
-

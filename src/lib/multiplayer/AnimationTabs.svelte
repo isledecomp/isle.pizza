@@ -31,15 +31,15 @@
 
 <div class="anim-tabs-wrapper">
     <div class="anim-tabs">
-        <button class="anim-tab" class:active={animTab === 'scene' && !showLegend}
+        <button class="anim-tab" class:active={animTab === 'scene' && !showLegend} aria-pressed={animTab === 'scene' && !showLegend}
             onclick={() => { if (showLegend) onToggleLegend(); onTabChange('scene'); }}>
             {clusterProgress ? clusterProgress.scene.label : 'Scene'}{#if sceneAnims.length}&nbsp;({sceneAnims.length}){/if}
         </button>
-        <button class="anim-tab" class:active={animTab === 'act' && !showLegend}
+        <button class="anim-tab" class:active={animTab === 'act' && !showLegend} aria-pressed={animTab === 'act' && !showLegend}
             onclick={() => { if (showLegend) onToggleLegend(); onTabChange('act'); }}>
             Act{#if npcAnims.length}&nbsp;({npcAnims.length}){/if}
         </button>
-        <button class="legend-btn" class:active={showLegend}
+        <button class="legend-btn" aria-label="Animation help" aria-pressed={showLegend} class:active={showLegend}
             onclick={onToggleLegend} title="Help">
             <img class="legend-btn-img" src="images/infosign.webp" alt="?" />
         </button>

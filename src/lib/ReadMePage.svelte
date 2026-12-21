@@ -1,11 +1,19 @@
 <script module>
+    // Keep the six tab icons available even on a first visit with a cold cache.
+    import aboutIcon from './icons/read-me/register.webp?inline';
+    import faqIcon from './icons/read-me/getinfo.webp?inline';
+    import manualIcon from './icons/read-me/bonus.webp?inline';
+    import systemIcon from './icons/read-me/sysinfo.webp?inline';
+    import changelogIcon from './icons/read-me/callfail.webp?inline';
+    import voicesIcon from './icons/read-me/send.webp?inline';
+
     const tabs = [
-        { id: 'about', label: 'About', icon: 'images/register.webp' },
-        { id: 'system', label: 'System', icon: 'images/sysinfo.webp' },
-        { id: 'faq', label: 'FAQ', icon: 'images/getinfo.webp' },
-        { id: 'changelog', label: 'Changelog', icon: 'images/callfail.webp' },
-        { id: 'manual', label: 'Manual', icon: 'images/bonus.webp' },
-        { id: 'voices', label: 'Voices', icon: 'images/send.webp' }
+        { id: 'about', label: 'About', icon: aboutIcon },
+        { id: 'faq', label: 'FAQ', icon: faqIcon },
+        { id: 'manual', label: 'Manual', icon: manualIcon },
+        { id: 'system', label: 'System', icon: systemIcon },
+        { id: 'changelog', label: 'Changelog', icon: changelogIcon },
+        { id: 'voices', label: 'Voices', icon: voicesIcon }
     ];
 
     export const preloadImages = tabs.map(tab => tab.icon);
@@ -14,24 +22,21 @@
 <script>
     import BackButton from './BackButton.svelte';
     import Accordion from './Accordion.svelte';
-    import { currentPage } from '../stores.js';
+    import { pageSearch } from '../stores.js';
+    import { replacePageOptions } from './replacePageOptions.js';
 
-    let activeTab = 'about';
-    let openItem = null;
-
-    $: if ($currentPage === 'read-me') {
-        activeTab = 'about';
-        openItem = null;
-    }
+    $: params = new URLSearchParams($pageSearch);
+    $: activeTab = tabs.find(tab => tab.id === params.get('tab'))?.id ?? 'about';
+    $: openItem = params.get('item');
 
     const faqItems = [
-        { id: 'faq1', question: 'Is this the same game as the original?', answer: `<p>This is a complete port of the original 1997 PC game — the core gameplay is identical. You can select from multiple languages, including both the 1.0 and 1.1 versions of English, from the Configure page before starting.</p><p>On top of that, this version includes enhancements like widescreen support, improved controls, many bug fixes from the decompilation project, and the ability to run at your display's maximum resolution (even 4K!). Check out the <a href="/configure">Configure</a> page to see what's possible.</p>` },
-        { id: 'faq2', question: 'Can I save my progress?', answer: `<p>Yes! The game automatically saves your progress. To ensure your game is saved, return to the Infocenter and use the exit door. This will bring you back to the main menu and lock in your save state. A "best effort" save is also attempted if you close the tab directly, but this method isn't always guaranteed.</p>` },
-        { id: 'faq3', question: 'Does this run on mobile?', answer: `<p>Yes! The game is designed to work on a wide range of devices, including desktops, laptops, tablets, and phones. It has even been seen running on <a href="https://github.com/isledecomp/isle-portable/issues/418#issuecomment-3003572219" target="_blank" rel="noopener noreferrer">Tesla in-car browsers</a>!</p>` },
-        { id: 'faq4', question: 'Which browsers are supported?', answer: `<p>See the System tab for a full list of supported browsers and minimum versions. For the best experience on iOS, make sure you're running iOS 18 or newer.</p>` },
-        { id: 'faq5', question: 'What are the controls?', answer: `<p>You can play using a keyboard and mouse, a gamepad, or a touch screen. Gamepad support can vary depending on your browser. On mobile, you can select your preferred touch control scheme in the <a href="/configure">Configure</a> menu.</p>` },
-        { id: 'faq6', question: 'Can I play offline?', answer: `<p>You bet! On the <a href="/configure">Configure</a> page, open the "Extras" tab and expand the "Offline Play" section. From there you can install all necessary game files (about 550MB) for offline access.</p>` },
-        { id: 'faq7', question: "I don't hear any sound or music. How do I fix it?", answer: `<p>Most modern browsers block audio until you interact with the page. Click the mute icon on the animated intro to enable sound.</p>` },
+        { id: 'faq1', question: 'Is this the same game as the original?', answer: `<p>It’s the 1997 PC game, ported to your browser! You can <a href="/configure">choose a language and version</a>, including both 1.0 and 1.1 in English. Classic Mode switches to English (1.1) at the original resolution and turns off all extras. Modern Mode adds widescreen support, higher resolution, restored English voices and HD Music where available.</p>` },
+        { id: 'faq2', question: 'Can I save my progress?', answer: `<p>Yes! Return to the Infocenter and use the exit door to save and return to the main menu. Closing the tab directly can lose recent changes. Use a regular browser window so the game can keep your saves on this device.</p>` },
+        { id: 'faq3', question: 'Does this run on mobile?', answer: `<p>Yes. On your phone or tablet, slide your finger to move and turn with the virtual gamepad. You can also <a href="/configure?tab=controls">choose virtual arrow keys or a virtual mouse</a>. One player even got the game running in a <a href="https://github.com/isledecomp/isle-portable/issues/418#issuecomment-3003572219" target="_blank" rel="noopener noreferrer">Tesla browser</a>.</p>` },
+        { id: 'faq4', question: 'Which browsers are supported?', answer: `<p>See the <a href="/read-me?tab=system">system requirements</a> for supported browsers and minimum versions.</p>` },
+        { id: 'faq5', question: 'What are the controls?', answer: `<p>Use the arrow keys to move, then click to interact. <a href="/configure?tab=controls">Configure controls</a> to switch to WASD or change the touch scheme. Gamepad support varies by browser.</p>` },
+        { id: 'faq6', question: 'Can I play offline?', answer: `<p>You bet! While you’re online, choose a game version and extras, then <a href="/configure?tab=extras&amp;section=offline">open Offline Play</a> to install it. The base game uses about 550 MB. HD Music adds about 450 MB. Check Offline Play again if you change versions or enable more extras.</p>` },
+        { id: 'faq7', question: "I don't hear any sound or music. How do I fix it?", answer: `<p>Check your device volume and make sure the browser tab is unmuted. For the game soundtrack, turn on <a href="/configure?tab=audio">Music in Audio settings</a>. The speaker on the main menu controls only the menu music.</p>` },
         { id: 'faq8', question: 'I think I found a bug! Where do I report it?', answer: `<p>As an active development project, some bugs are expected. If you find one, we'd be grateful if you'd report it on the isle-portable <a href="https://github.com/isledecomp/isle-portable/issues" target="_blank" rel="noopener noreferrer">GitHub Issues page</a>. Please include details about your browser, device, and what you were doing when the bug occurred.</p>` },
         { id: 'faq9', question: 'Is this project open-source?', answer: `<p>Yes, absolutely! This web port is built upon the incredible open-source <a href="https://github.com/isledecomp/isle-portable" target="_blank" rel="noopener noreferrer">LEGO Island (portable)</a> project, and the code for this website is also <a href="https://github.com/isledecomp/isle.pizza" target="_blank" rel="noopener noreferrer">available here</a>.</p>` }
     ];
@@ -224,7 +229,7 @@
     ];
 
     function toggleItem(id) {
-        openItem = openItem === id ? null : id;
+        replacePageOptions({ item: openItem === id ? null : id });
     }
 </script>
 
@@ -239,9 +244,11 @@
                     <button
                         class="tab-btn"
                         class:active={activeTab === tab.id}
-                        onclick={() => activeTab = tab.id}
+                        aria-pressed={activeTab === tab.id}
+                        aria-controls="tab-{tab.id}"
+                        onclick={() => replacePageOptions({ tab: tab.id, item: null })}
                     >
-                        <img src={tab.icon} alt="" class="tab-icon">
+                        <img src={tab.icon} width="40" height="40" decoding="sync" alt="" class="tab-icon">
                         <span>{tab.label}</span>
                     </button>
                 {/each}
@@ -251,6 +258,8 @@
                 <p>LEGO Island, the 1997 PC game so many of us grew up with, is playable again right in your
                     browser, on your computer or your phone. No CD-ROM, and no fighting with the family computer.
                     Wander the island at your own pace, just like you used to.</p>
+                <p>Move with the arrow keys or slide your finger on a touch screen. To save and quit,
+                    use the exit door in the Infocenter.</p>
                 <p>This all started with the <a href="https://github.com/isledecomp/isle" target="_blank"
                         rel="noopener noreferrer">LEGO Island decompilation</a>, where fans spent years rebuilding the
                     game's original source code, byte for byte. That code then grew into a
@@ -281,7 +290,7 @@
 
                 <div class="requirements-section">
                     <h3>Input Methods</h3>
-                    <p>The game supports multiple ways to play. Visit the <a href="/configure">Configure</a> page to adjust your control preferences.</p>
+                    <p>The game supports multiple ways to play. Choose your <a href="/configure?tab=controls">control preferences</a> before you play.</p>
                     <ul class="requirements-list">
                         <li><strong>Keyboard &amp; Mouse</strong> — Traditional desktop controls using arrow keys or WASD</li>
                         <li><strong>Gamepad</strong> — Controller support with analog sticks and D-pad</li>
@@ -291,14 +300,13 @@
 
                 <div class="requirements-section">
                     <h3>Audio</h3>
-                    <p>If the game is silent, click the mute icon on the animated intro to enable sound —
-                        browsers require a user interaction before playing audio.</p>
+                    <p>Check the tab volume and <a href="/configure?tab=audio">game audio settings</a>. The speaker on the main menu controls menu music only.</p>
                 </div>
 
                 <div class="requirements-section">
                     <h3>Storage &amp; Network</h3>
-                    <p>The game streams approximately <strong>25MB</strong> of data on first load (more with extensions enabled).
-                        For offline play, you can install the full game (about <strong>550MB</strong>) via the <a href="/configure">Configure</a> menu.
+                    <p>The game streams approximately <strong>25 MB</strong> of data on first load (more with extensions enabled).
+                        <a href="/configure?tab=extras&section=offline">Offline Play</a> shows the estimated install size for your version and extras.
                         A stable internet connection is recommended for initial loading.</p>
                 </div>
 
@@ -335,8 +343,13 @@
 
             <div class="tab-panel" class:active={activeTab === 'manual'} id="tab-manual">
                 <div class="manual-container">
-                    <p class="manual-description">The original comic-style instruction manual from the 1997 CD-ROM release.</p>
-                    <a href="pdf/comic.pdf" target="_blank" rel="noopener" class="manual-open-btn">Open Manual in New Tab</a>
+                    <div>
+                        <h2>The original manual</h2>
+                        <p>Read the comic that came with the 1997 CD-ROM.</p>
+                    </div>
+                    <a href="pdf/comic.pdf" target="_blank" rel="noopener" class="manual-open-btn">
+                        Open manual <small>PDF · 3.9 MB · New tab</small>
+                    </a>
                 </div>
             </div>
 
@@ -411,88 +424,48 @@
 </div>
 
 <style>
-/* Read Me Tabs */
-.readme-tabs {
-    margin-top: 30px;
-    padding-top: 20px;
-    border-top: 1px solid var(--color-border-medium);
-    width: 100%;
-}
-
+#read-me-page h1 { margin: 0 0 16px; font-size: 26px; text-align: left; }
+h2 { margin: 0 0 12px; font-size: 19px; }
 .tab-buttons {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: center;
-    gap: 10px;
-    margin-bottom: 20px;
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 8px;
+    margin-bottom: 22px;
 }
 
 .tab-btn {
-    display: grid;
-    grid-template-columns: auto 1fr;
+    display: flex;
     align-items: center;
-    flex: 1 1 calc(33.333% - 10px);
+    gap: 12px;
     min-width: 0;
-    gap: 10px;
-    padding: 12px 24px;
     background-color: var(--color-bg-card);
-    border: 2px solid var(--color-border-dark);
+    border: 1px solid var(--color-border-medium);
     border-radius: 8px;
-    color: var(--color-text-muted);
-    font-size: 1em;
+    padding: 9px 14px;
+    color: var(--color-text-medium);
+    font-size: 15px;
     font-weight: bold;
     cursor: pointer;
-    transition: all 0.2s ease;
 }
 
-.tab-btn:hover {
-    background-color: #252525;
-    border-color: var(--color-border-light);
-    color: var(--color-text-medium);
-}
-
+.tab-btn:hover { border-color: var(--color-text-muted); color: white; }
 .tab-btn.active {
-    background-color: #2a2a00;
+    background-color: var(--color-primary-surface);
     border-color: var(--color-primary);
     color: var(--color-primary);
 }
 
 .tab-icon {
-    width: 52px;
-    height: 52px;
+    width: 40px;
+    height: 40px;
     object-fit: cover;
-    border-radius: 6px;
-    border: 1px solid var(--color-border-medium);
+    border-radius: 5px;
 }
 
-.tab-btn.active .tab-icon {
-    border-color: var(--color-primary);
-}
-
-.tab-panel {
-    display: none;
-    text-align: left;
-}
-
-.tab-panel.active {
-    display: block;
-}
-
-.tab-panel > p {
-    color: var(--color-text-medium);
-    line-height: 1.6;
-    font-size: 1em;
-    margin-bottom: 15px;
-}
-
-.tab-panel > p a {
-    color: var(--color-primary);
-    text-decoration: none;
-}
-
-.tab-panel > p a:hover {
-    text-decoration: underline;
-}
+.tab-panel { display: none; text-align: left; }
+.tab-panel.active { display: block; }
+.tab-panel > p { font-size: 15px; line-height: 1.6; }
+.tab-panel a { text-decoration: underline; text-underline-offset: 3px; }
 
 /* Voices Section */
 .voices-intro {
@@ -539,7 +512,7 @@
 
 .voice-card p {
     color: var(--color-text-medium);
-    font-size: 0.95em;
+    font-size: 15px;
     line-height: 1.7;
     margin: 8px 0 16px 0;
     font-style: italic;
@@ -557,7 +530,7 @@
 
 .voice-name {
     color: var(--color-primary);
-    font-size: 0.95em;
+    font-size: 15px;
     font-weight: bold;
 }
 
@@ -572,9 +545,8 @@
 
 .voice-tagline {
     color: var(--color-text-muted);
-    font-size: 0.75em;
+    font-size: 13px;
     font-style: italic;
-    opacity: 0.8;
 }
 
 /* Manual Section */
@@ -582,15 +554,15 @@
     display: flex;
     align-items: center;
     gap: 15px;
+    justify-content: space-between;
+    flex-wrap: wrap;
 }
 
-.manual-description {
-    color: var(--color-text-muted);
-    font-size: 0.95em;
-    margin: 0;
-}
+.manual-container p { font-size: 15px; margin: 0; }
+.manual-open-btn small { display: block; margin-top: 6px; color: #ccc; font-weight: normal; }
 
-.manual-open-btn {
+.tab-panel .manual-open-btn {
+    text-align: center;
     display: inline-block;
     padding: 12px 24px;
     background: var(--gradient-panel);
@@ -625,7 +597,7 @@
 
 .requirements-section p {
     color: var(--color-text-medium);
-    font-size: 0.95em;
+    font-size: 15px;
     line-height: 1.6;
     margin: 0 0 12px 0;
 }
@@ -641,7 +613,7 @@
 }
 
 .requirements-list li {
-    font-size: 0.95em;
+    font-size: 15px;
     line-height: 1.6;
     margin-bottom: 8px;
 }
@@ -654,51 +626,20 @@
     color: #e0e0e0;
 }
 
-.requirements-note {
-    font-size: 0.85em !important;
-    color: var(--color-text-muted) !important;
+.requirements-section .requirements-note {
+    margin-top: 12px;
+    font-size: 0.85em;
+    color: var(--color-text-muted);
     font-style: italic;
 }
 
-@media (max-width: 768px) {
-    .tab-btn {
-        padding: 10px 18px;
-        font-size: 0.9em;
-    }
-
-    .tab-icon {
-        width: 42px;
-        height: 42px;
-    }
-
-    .tab-buttons {
-        flex-wrap: wrap;
-    }
-
-    .tab-btn {
-        flex: 1 1 calc(50% - 5px);
-        min-width: 0;
-    }
-
-    .voices-grid {
-        grid-template-columns: 1fr;
-    }
+@media (max-width: 680px) {
+    .tab-btn { flex-direction: column; gap: 6px; padding: 8px 2px; font-size: 14px; }
+    .tab-icon { width: 32px; height: 32px; }
+    .voices-grid { grid-template-columns: 1fr; }
 }
-
-@media (max-width: 480px) {
-    .tab-buttons {
-        gap: 8px;
-    }
-
-    .tab-btn {
-        padding: 8px 12px;
-        font-size: 0.75em;
-        gap: 6px;
-    }
-
-    .tab-icon {
-        width: 28px;
-        height: 28px;
-    }
+@media (max-width: 360px) {
+    .tab-buttons { gap: 6px; }
+    .tab-btn { font-size: 13px; }
 }
 </style>

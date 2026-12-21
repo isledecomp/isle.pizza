@@ -1,13 +1,16 @@
 <script>
     export let shareFeedback = '';
     export let onShare;
+    $: success = shareFeedback === 'Shared!' || shareFeedback === 'Link copied!';
 </script>
 
-<button class="share-btn" class:copied={shareFeedback} onclick={onShare}>
-    {#if shareFeedback}
+<button class="share-btn" class:copied={success} aria-live="polite" onclick={onShare}>
+    {#if success}
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
             <polyline points="20 6 9 17 4 12"/>
         </svg>
+        {shareFeedback}
+    {:else if shareFeedback}
         {shareFeedback}
     {:else}
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">

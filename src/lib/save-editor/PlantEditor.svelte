@@ -1,11 +1,12 @@
 <script>
     import { onMount, onDestroy } from 'svelte';
+    import { disposePreview } from './PreviewPanel.svelte';
     import { PlantRenderer } from '../../core/rendering/PlantRenderer.js';
     import { buildGlobalPartsMap, buildPartsMap } from '../../core/formats/WdbParser.js';
     import { getWdb } from '../../core/wdbCache.js';
     import {
         PlantInfoInit, PlantVariantNames, PlantColorNames,
-        PLANT_COUNT, MAX_SOUND, MAX_MOVE, MAX_MOOD, MAX_COLOR, MAX_VARIANT,
+        MAX_SOUND, MAX_MOVE, MAX_MOOD, MAX_COLOR, MAX_VARIANT,
         PLANT_SOUND_OFFSET
     } from '../../core/savegame/plantConstants.js';
     import { Actor } from '../../core/savegame/constants.js';
@@ -13,9 +14,11 @@
     import EditorPreview from './EditorPreview.svelte';
 
     export let slot;
+    export let onReady;
     export let onUpdate = () => {};
 
     let canvas;
+    let disposed = false;
     let renderer = null;
     let loading = true;
     let error = null;
@@ -24,14 +27,19 @@
     let plantPartsMap = null;
     let plantTextures = null;
 
-    let plantIndex = 0;
+    export let plantIndex = 0;
     let loadedPlantKey = null;
 
     const soundPlayer = createSoundPlayer();
 
     $: plantState = slot?.plants?.[plantIndex];
-    $: variantName = plantState ? PlantVariantNames[plantState.variant] || 'Unknown' : '';
-    $: colorName = plantState ? PlantColorNames[plantState.color] || 'Unknown' : '';
+    const actions = {
+        [Actor.PEPPER]: 'Change plant type',
+        [Actor.MAMA]: 'Change sound',
+        [Actor.PAPA]: 'Change movement',
+        [Actor.NICK]: 'Change color',
+        [Actor.LAURA]: 'Change mood'
+    };
 
     $: isDefault = plantState && (() => {
         const def = PlantInfoInit[plantIndex];
@@ -52,6 +60,7 @@
     onMount(async () => {
         try {
             const { wdbParser, wdbData } = await getWdb();
+            if (disposed) return;
 
             // Plant LODs are stored in ISLE world parts and/or global parts
             const partsMap = new Map();
@@ -87,22 +96,23 @@
 
             renderer = new PlantRenderer(canvas);
             loadCurrentPlant();
-            renderer.start();
+            onReady(renderer);
             loading = false;
         } catch (e) {
             console.error('PlantEditor initialization error:', e);
-            error = e.message;
+            error = true;
             loading = false;
         }
     });
 
     onDestroy(() => {
-        renderer?.dispose();
+        disposed = true;
+        disposePreview(renderer);
         soundPlayer.dispose();
     });
 
     // Reload plant when index or state changes
-    $: if (renderer && !loading && plantState) {
+    $: if (renderer && !loading && !error && plantState) {
         if (plantKey(slot?.slotNumber, plantIndex, plantState) !== loadedPlantKey) {
             loadCurrentPlant();
         }
@@ -118,29 +128,19 @@
         renderer.playQueuedAnimation();
     }
 
-    function prevPlant() {
-        plantIndex = plantIndex > 0 ? plantIndex - 1 : PLANT_COUNT - 1;
-        loadedPlantKey = null;
-    }
-
-    function nextPlant() {
-        plantIndex = plantIndex < PLANT_COUNT - 1 ? plantIndex + 1 : 0;
-        loadedPlantKey = null;
-    }
-
     function handleCanvasClick(event) {
         if (!renderer || !slot?.plants || !plantState) return;
-        if (renderer.wasDragged()) return;
+        if (event && renderer.wasDragged()) return;
 
         const playerId = slot.header?.actorId;
         let acted = false;
 
         switch (playerId) {
-            case Actor.PEPPER: switchVariant(); acted = true; break;
-            case Actor.MAMA: switchSound(); acted = true; break;
-            case Actor.PAPA: switchMove(); acted = true; break;
-            case Actor.NICK: switchColor(); acted = true; break;
-            case Actor.LAURA: switchMood(); acted = true; break;
+            case Actor.PEPPER: cycleField('variant', MAX_VARIANT); acted = true; break;
+            case Actor.MAMA: cycleField('sound', MAX_SOUND); acted = true; break;
+            case Actor.PAPA: cycleField('move'); acted = true; break;
+            case Actor.NICK: cycleField('color', MAX_COLOR); acted = true; break;
+            case Actor.LAURA: cycleField('mood', MAX_MOOD); acted = true; break;
         }
 
         if (!acted) return;
@@ -177,47 +177,19 @@
         }
     }
 
-    function switchVariant() {
-        const nextVariant = (plantState.variant + 1) % MAX_VARIANT;
-        // Clamp move if it exceeds the new variant's max
-        const clampedMove = plantState.move >= MAX_MOVE[nextVariant]
-            ? MAX_MOVE[nextVariant] - 1
-            : plantState.move;
-
-        const updates = [
-            { plantIndex, field: 'variant', value: nextVariant }
-        ];
-        if (clampedMove !== plantState.move) {
-            updates.push({ plantIndex, field: 'move', value: clampedMove });
-        }
-        onUpdate({ plant: updates.length === 1 ? updates[0] : updates });
-    }
-
-    function switchSound() {
-        const nextSound = (plantState.sound + 1) % MAX_SOUND;
-        onUpdate({
-            plant: { plantIndex, field: 'sound', value: nextSound }
-        });
-    }
-
-    function switchMove() {
-        const nextMove = (plantState.move + 1) % MAX_MOVE[plantState.variant];
-        onUpdate({
-            plant: { plantIndex, field: 'move', value: nextMove }
-        });
-    }
-
-    function switchColor() {
-        const nextColor = (plantState.color + 1) % MAX_COLOR;
-        onUpdate({
-            plant: { plantIndex, field: 'color', value: nextColor }
-        });
-    }
-
-    function switchMood() {
-        const nextMood = (plantState.mood + 1) % MAX_MOOD;
-        onUpdate({
-            plant: { plantIndex, field: 'mood', value: nextMood }
+    function cycleField(field, count) {
+        const index = plantIndex;
+        onUpdate(save => {
+            const plant = save.plants[index];
+            const limit = field === 'move' ? MAX_MOVE[plant.variant] : count;
+            const value = (plant[field] + 1) % limit;
+            const change = { plantIndex: index, field, value };
+            // A new plant type may have fewer available movements.
+            if (field === 'variant' && plant.move >= MAX_MOVE[value]) {
+                const move = { plantIndex: index, field: 'move', value: MAX_MOVE[value] - 1 };
+                return { plant: [change, move] };
+            }
+            return { plant: change };
         });
     }
 
@@ -239,18 +211,17 @@
 </script>
 
 <EditorPreview
-    tooltipText="Click to customize based on your current character. Navigate between all 81 plants using the arrows. Changes are automatically saved."
+    count={slot.plants.length}
+    nameDisplay={`${PlantColorNames[plantState.color]} ${PlantVariantNames[plantState.variant]}`}
+    index={plantIndex}
+    onSelect={i => plantIndex = i}
+    action={actions[slot.header.actorId]}
+    hint="Drag to rotate. Select the plant to make a change."
     onResetCamera={() => renderer?.resetView()}
     onCanvasReady={(el) => canvas = el}
     {loading}
     {error}
     onCanvasClick={handleCanvasClick}
-    canvasLabel="Customize plant"
-    onPrev={prevPlant}
-    onNext={nextPlant}
-    indexDisplay="{plantIndex + 1} / {PLANT_COUNT}"
-    nameDisplay="{colorName} {variantName}"
     showReset={!isDefault && !loading && !error}
     onReset={resetPlant}
 />
-

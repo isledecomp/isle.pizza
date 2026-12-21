@@ -19,7 +19,10 @@ export function getWdb() {
             const wdbParser = new WdbParser(buffer);
             const wdbData = wdbParser.parse();
             return { wdbParser, wdbData };
-        })();
+        })().catch(error => {
+            pending = null;
+            throw error;
+        });
     }
     return pending;
 }

@@ -17,16 +17,19 @@
     const positions = [0, 1, 2, 3, 4, 5];
 
     // Blob URLs for globe images, loaded from SI file
-    let globeUrls = new Array(6).fill(null);
+    let disposed = false;
+    let globeUrls = [];
 
     onMount(async () => {
         const urls = await Promise.all(
-            positions.map(i => fetchBitmapAsURL(`globe${i + 1}`))
+            positions.map(i => fetchBitmapAsURL(`globe${i + 1}`).catch(() => null))
         );
-        globeUrls = urls;
+        if (disposed) urls.forEach(url => { if (url) URL.revokeObjectURL(url); });
+        else globeUrls = urls;
     });
 
     onDestroy(() => {
+        disposed = true;
         for (const url of globeUrls) {
             if (url) URL.revokeObjectURL(url);
         }
@@ -55,14 +58,15 @@
                 type="button"
                 class="globe-btn"
                 class:selected={currentPosition === position}
+                aria-label="Light position {position}"
+                aria-pressed={currentPosition === position}
                 onclick={() => handleSelect(position)}
                 title="Position {position}"
             >
                 {#if globeUrls[position]}
-                    <img
-                        src={globeUrls[position]}
-                        alt="Light position {position}"
-                    />
+                    <img src={globeUrls[position]} alt="" />
+                {:else if globeUrls.length}
+                    {position}
                 {/if}
             </button>
         {/each}
@@ -78,8 +82,8 @@
     }
 
     .globe-grid {
-        display: flex;
-        flex-wrap: wrap;
+        display: grid;
+        grid-template-columns: repeat(6, minmax(0, 1fr));
         gap: 8px;
     }
 
@@ -87,6 +91,7 @@
         padding: 4px;
         min-width: 56px;
         min-height: 56px;
+        color: var(--color-text-light);
         background: var(--color-bg-input);
         border: 2px solid var(--color-border-medium);
         border-radius: 6px;
@@ -106,9 +111,11 @@
         width: 48px;
         height: 48px;
         display: block;
+        margin: auto;
     }
 
-    @media (max-width: 400px) {
+    @media (max-width: 525px) {
+        .globe-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
         .globe-btn img {
             width: 40px;
             height: 40px;

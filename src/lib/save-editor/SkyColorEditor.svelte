@@ -18,20 +18,11 @@
     let hue = DEFAULT_HUE;
     let saturation = DEFAULT_SATURATION;
     let brightness = DEFAULT_BRIGHTNESS;
-    let initialized = false;
 
-    // Initialize from slot data when it becomes available
-    $: if (initialHsv && !initialized) {
-        hue = initialHsv.h;
-        saturation = initialHsv.s;
-        brightness = initialHsv.v;
-        initialized = true;
-    }
-
-    // Reset initialized flag when slot changes
-    $: if (slot?.slotNumber !== undefined) {
-        initialized = false;
-    }
+    // Keep slider positions in sync after a cloud refresh.
+    $: hue = initialHsv.h;
+    $: saturation = initialHsv.s;
+    $: brightness = initialHsv.v;
 
     // Computed preview color
     $: previewColor = hsvToHex(hue, saturation, brightness);
@@ -109,7 +100,7 @@
 
     .editor-content {
         display: flex;
-        gap: 16px;
+        gap: 12px;
         align-items: flex-start;
     }
 
@@ -133,11 +124,13 @@
         display: flex;
         align-items: center;
         gap: 8px;
+        min-height: 24px;
     }
 
     .slider-label {
         width: 70px;
-        font-size: 0.85em;
+        text-align: left;
+        font-size: 14px;
         color: var(--color-text-muted);
         flex-shrink: 0;
     }
@@ -156,8 +149,8 @@
     .slider::-webkit-slider-thumb {
         -webkit-appearance: none;
         appearance: none;
-        width: 16px;
-        height: 16px;
+        width: 20px;
+        height: 20px;
         border-radius: 50%;
         background: var(--color-primary);
         cursor: pointer;
@@ -165,8 +158,8 @@
     }
 
     .slider::-moz-range-thumb {
-        width: 16px;
-        height: 16px;
+        width: 20px;
+        height: 20px;
         border-radius: 50%;
         background: var(--color-primary);
         cursor: pointer;
@@ -188,7 +181,7 @@
     .slider-value {
         width: 28px;
         text-align: right;
-        font-size: 0.85em;
+        font-size: 14px;
         color: var(--color-text-light);
         font-family: monospace;
         flex-shrink: 0;
@@ -202,12 +195,13 @@
 
         .color-preview {
             width: 100%;
+            box-sizing: border-box;
             height: 40px;
         }
 
         .slider-label {
-            width: 60px;
-            font-size: 0.8em;
+            width: 65px;
+            font-size: 13px;
         }
     }
 </style>

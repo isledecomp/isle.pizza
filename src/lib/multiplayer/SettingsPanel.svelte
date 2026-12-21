@@ -9,7 +9,7 @@
 
 <div class="settings">
     {#each settingsItems as item}
-        <button class="setting-row" onclick={item.toggle}>
+        <button class="setting-row" aria-pressed={settingsState[item.key]} onclick={item.toggle}>
             <svg class="setting-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                 {@html item.icon}
             </svg>
@@ -64,7 +64,7 @@
     .setting-label {
         flex: 1;
         color: var(--color-text-light);
-        font-size: 0.8em;
+        font-size: 13px;
     }
 
     .setting-divider {

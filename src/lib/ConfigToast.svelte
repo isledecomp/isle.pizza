@@ -4,7 +4,7 @@
     import { keepVisible } from '../core/keep-visible.js';
 </script>
 
-<div id="config-toast" data-nosnippet class="config-toast" class:show={$configToastVisible} class:error={$configToastError} use:keepVisible>
+<div role="status" aria-live="polite" id="config-toast" data-nosnippet class="config-toast" class:show={$configToastVisible} class:error={$configToastError} use:keepVisible>
     {$configToastMessage}
 </div>
 
@@ -13,6 +13,12 @@
     position: fixed;
     bottom: 20px;
     left: 50%;
+    box-sizing: border-box;
+    width: max-content;
+    max-width: calc(100vw - 24px);
+    pointer-events: none;
+    overflow-wrap: anywhere;
+    line-height: 1.4;
     transform: translateX(-50%) translateY(100px);
     background: var(--gradient-panel);
     border: 1px solid var(--color-primary);

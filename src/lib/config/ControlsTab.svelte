@@ -1,5 +1,8 @@
 <script>
     import { settings, getFields } from '../../core/settings.js';
+    import ConfigSection from './ConfigSection.svelte';
+    import SettingHelp from './SettingHelp.svelte';
+    import SettingSwitch from './SettingSwitch.svelte';
 
     export let opfsDisabled;
     export let openSection;
@@ -9,52 +12,41 @@
 </script>
 
 <div class="config-tab-panel active" id="config-tab-controls">
-    <div class="config-section-card">
-        <button type="button" class="config-card-header" onclick={() => toggleSection('input')}>Input</button>
-        <div class="config-card-content" class:open={openSection === 'input'}>
-            <div class="form-grid">
-                {#if touchSupported}
-                    <div class="form-group" id="touch-section">
-                        <label class="form-group-label" for="touch-type-select">
-                            Touch Control Scheme
-                            <span class="tooltip-trigger">?
-                                <span class="tooltip-content">
-                                    <div><strong>Virtual Gamepad (Recommended):</strong> Slide your finger to move and turn.</div><br>
-                                    <div><strong>Virtual Arrow Keys:</strong> Tap screen areas to move. The top moves forward, the bottom turns or moves back.</div><br>
-                                    <div><strong>Virtual Mouse:</strong> Emulates classic mouse controls with touch.</div>
-                                </span>
-                            </span>
-                        </label>
-                        <div class="select-wrapper">
-                            <select id="touch-type-select" name="Touch Scheme" disabled={opfsDisabled} bind:value={$settings['Touch Scheme']}>
-                                <option value="0">Virtual Mouse</option>
-                                <option value="1">Virtual Arrow Keys</option>
-                                <option value="2">Virtual Gamepad</option>
-                            </select>
-                        </div>
+    <ConfigSection id="input" title="Input" {openSection} {toggleSection}>
+        <div class="form-grid">
+            {#if touchSupported}
+                <div class="form-group" id="touch-section">
+                    <div class="form-group-label">
+                        <label for="touch-type-select">Touch Control Scheme</label>
+                        <SettingHelp id="touch-type-select" label="touch controls"
+                            text="Slide to move and turn with the virtual gamepad. With arrow keys, tap the top to move forward or the bottom to turn or reverse. The virtual mouse lets you steer the pointer." />
                     </div>
-                {/if}
-                <div class="form-group">
-                    <div class="toggle-group">
-                        <div class="toggle-switch">
-                            <label><input type="checkbox" id="check-haptic" name="Haptic" bind:checked={$settings.Haptic} disabled={opfsDisabled}><span class="toggle-slider"></span><span class="toggle-label">Haptic feedback</span></label>
-                            <span class="tooltip-trigger">?<span class="tooltip-content">On supported devices and browsers, this provides physical feedback, like a vibration, while you play the game.</span></span>
-                        </div>
-                        <div class="toggle-switch">
-                            <label><input type="checkbox" id="check-wasd" name="WASD" bind:checked={$settings.WASD} disabled={opfsDisabled}><span class="toggle-slider"></span><span class="toggle-label">Use WASD for navigation</span></label>
-                            <span class="tooltip-trigger">?<span class="tooltip-content">Use the WASD keys instead of the arrow keys to control the game, much akin to a modern PC game.</span></span>
-                        </div>
-                        <div class="toggle-switch">
-                            <label><input type="checkbox" id="check-active-in-bg" name="Active in Background" bind:checked={$settings['Active in Background']} disabled={opfsDisabled}><span class="toggle-slider"></span><span class="toggle-label">Active in background</span></label>
-                            <span class="tooltip-trigger">?<span class="tooltip-content">Keeps the game running even when it's in the background.</span></span>
-                        </div>
-                        <div class="toggle-switch">
-                            <label><input type="checkbox" id="check-system-cursors" name="System Cursors" bind:checked={$settings['System Cursors']} disabled={opfsDisabled}><span class="toggle-slider"></span><span class="toggle-label">Use system cursors</span></label>
-                            <span class="tooltip-trigger">?<span class="tooltip-content">Uses your system's own mouse pointer instead of the game's original arrow and hourglass cursors.</span></span>
-                        </div>
+                    <div class="select-wrapper">
+                        <select id="touch-type-select" name="Touch Scheme" disabled={opfsDisabled} bind:value={$settings['Touch Scheme']}>
+                            <option value="0">Virtual Mouse</option>
+                            <option value="1">Virtual Arrow Keys</option>
+                            <option value="2">Virtual Gamepad (Recommended)</option>
+                        </select>
                     </div>
+                </div>
+            {/if}
+            <div class="form-group">
+                <div class="toggle-group">
+                    <SettingSwitch id="check-haptic" name="Haptic" label="Haptic feedback" disabled={opfsDisabled}
+                        help="Feel vibrations on supported devices." />
+                    <SettingSwitch id="check-wasd" name="WASD" label="Navigate with WASD" disabled={opfsDisabled}
+                        help="Switch from the arrow keys to W, A, S and D." />
+                    <SettingSwitch id="check-active-in-bg" name="Active in Background" label="Active in background" disabled={opfsDisabled}
+                        help="Keep playing when you click away from the game." />
+                    <SettingSwitch id="check-system-cursors" name="System Cursors" label="Use system cursors" disabled={opfsDisabled}
+                        help="Use your device’s mouse pointer in place of the original arrow and hourglass." />
                 </div>
             </div>
         </div>
-    </div>
+    </ConfigSection>
 </div>
+
+<style>
+    .form-grid { column-gap: 16px; }
+    #touch-type-select { padding-right: 32px; }
+</style>
