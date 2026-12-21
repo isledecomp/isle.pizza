@@ -137,7 +137,7 @@
             onpointerenter={handlePointerEnter} onpointerleave={handlePointerLeave}>
             {#each styleDropdowns as dd (dd.key)}
                 <div class="indicator-wrapper" bind:this={triggerEls[dd.key]}>
-                    <button class="indicator-btn" class:active={activePopover === dd.key}
+                    <button class="indicator-btn" class:active={activePopover === dd.key} aria-expanded={activePopover === dd.key} aria-label={dd.title}
                         onclick={() => togglePopover(dd.key)} title={dd.title}>
                         <span class="indicator-label">{dd.label}</span>
                         <span class="indicator-emoji">{dd.emoji}</span>
@@ -161,7 +161,7 @@
                     class:activity-playing={!animsDisabled && animActivity === 'playing'}
                     class:bounce={animBounce}
                     class:anims-disabled={animsDisabled}
-                    disabled={animsDisabled}
+                    disabled={animsDisabled} aria-expanded={activePopover === 'anims'} aria-label="Animations"
                     onclick={() => togglePopover('anims')} title="Animations">
                     <span class="indicator-label">Animations</span>
                     <span class="indicator-emoji">&#x1F3AC;</span>
@@ -186,7 +186,7 @@
             <div class="divider"></div>
 
             <div class="indicator-wrapper" bind:this={triggerEls.settings}>
-                <button class="indicator-btn" class:active={activePopover === 'settings'}
+                <button class="indicator-btn" class:active={activePopover === 'settings'} aria-expanded={activePopover === 'settings'} aria-label="Settings"
                     onclick={() => togglePopover('settings')} title="Settings">
                     <span class="indicator-emoji">&#x2699;&#xFE0F;</span>
                 </button>
@@ -195,7 +195,7 @@
                 </HotbarPopover>
             </div>
 
-            <button class="pin-btn" class:pinned onclick={togglePin}
+            <button class="pin-btn" class:pinned aria-label="Pin toolbar" aria-pressed={pinned} onclick={togglePin}
                 title={pinned ? 'Unpin (auto-hide)' : 'Pin (stay visible)'}>&#x1F4CC;</button>
 
             {#if playerCount != null}
@@ -248,9 +248,14 @@
     @media (hover: hover) { .indicator-btn:hover { background: var(--color-surface-hover); } }
     .indicator-btn.active { background: var(--color-primary-surface); border-color: var(--color-primary-border); }
 
-    .indicator-label { font-size: 0.7em; font-weight: 600; color: var(--color-text-muted); line-height: 1; }
+    .indicator-label { font-size: 11px; font-weight: 600; color: var(--color-text-muted); line-height: 1; }
     .indicator-btn.active .indicator-label { color: var(--color-primary); }
     .indicator-emoji { font-size: 20px; line-height: 1; }
+
+    @media (max-width: 560px) {
+        .hotbar { gap: 2px; }
+        .indicator-btn { padding-inline: 3px; }
+    }
 
     /* Activity states: tinted background + colored label to signal actionable content */
     .indicator-btn.activity-available {

@@ -1,48 +1,86 @@
 // Emscripten-related functions for game launching and canvas events
 import { get } from 'svelte/store';
-import { gameRunning, debugUIVisible, multiplayerPlayerCount, thirdPersonEnabled, showNameBubbles, allowCustomize, connectionStatus, animationState, gameCrashed } from '../stores.js';
+import { gameRunning, startingGame, launchStatus, debugUIVisible, multiplayerPlayerCount, thirdPersonEnabled, showNameBubbles, allowCustomize, connectionStatus, animationState, gameCrashed } from '../stores.js';
 import { recordCompletion } from './memories.js';
 import { pauseInstallAudio } from './audio.js';
 import { API_URL } from './config.js';
 import { readBinaryFile, CONFIG_FILE } from './opfs.js';
-import { settings, WEBGL_RENDERER } from './settings.js';
+import { settings, saveSettings, serializeSettings, SOFTWARE_RENDERER } from './settings.js';
 
 let progressUpdates = 0;
 
-export async function launchGame() {
-    pauseInstallAudio();
-
-    // If the config never made it into OPFS (failed write, broken or full
-    // storage), launching with --ini pointing at a missing or empty file makes
-    // the game fail to start. Drop the argument so it boots with defaults.
-    // isle.js captures a reference to the arguments array when it loads, so
-    // truncate it in place rather than replacing it.
-    const iniData = await readBinaryFile(CONFIG_FILE);
-    if (!iniData || iniData.byteLength === 0) {
-        console.warn('No readable config in OPFS; starting with default settings');
-        window.Module.arguments.length = 0;
-    }
-
-    const state = get(settings);
-    const rendererValue = state ? state['3D Device ID'] : WEBGL_RENDERER;
-
-    startGame(rendererValue);
+// The launcher renders before the async WebAssembly download finishes.
+let notifyReady;
+const engineReady = new Promise(resolve => { notifyReady = resolve; });
+export function engineLoaded() {
+    notifyReady();
 }
 
-export function startGame(rendererValue) {
+export async function launchGame(multiplayer = null) {
+    if (get(startingGame) || get(gameRunning)) return;
+    startingGame.set(true);
+    pauseInstallAudio();
+    const wrapper = document.getElementById('canvas-wrapper');
+    wrapper.style.display = 'grid';
+    let timer;
+    try {
+        const timeout = new Promise((_, reject) => {
+            timer = setTimeout(() => reject(new Error('Timed out waiting for the game')), 45000);
+        });
+        const iniData = await Promise.race([prepareLaunchConfig(multiplayer), timeout]);
+        if (get(gameCrashed)) return;
+        const state = get(settings);
+        const config = serializeSettings(state, multiplayer);
+        if (!iniData || new TextDecoder().decode(iniData) !== config) {
+            if (multiplayer) throw new Error('Could not save the island settings');
+            useSessionConfig(config);
+        }
+        startGame(state);
+    } catch (error) {
+        console.warn('Launch failed', error);
+        gameCrashed.set({ startFailed: true });
+    } finally {
+        clearTimeout(timer);
+        startingGame.set(false);
+    }
+}
+
+async function prepareLaunchConfig(multiplayer) {
+    const write = saveSettings({ silent: true, multiplayer, sync: false }).catch(error => {
+        console.warn('Could not save launch settings', error);
+        return false;
+    });
+    const [saved, failure] = await Promise.all([write, engineReady]);
+    if (failure) throw new Error(failure);
+    // Verify after the engine is ready, in case the file changed while it loaded.
+    if (!saved || window.Module.disableOpfs) return null;
+    return readBinaryFile(CONFIG_FILE);
+}
+
+function useSessionConfig(config) {
+    // Without OPFS the engine ignores --ini and reads SDL_GetPrefPath("isledecomp", "isle").
+    // Preload the same settings into WasmFS before releasing the game startup dependency.
+    const module = window.Module;
+    module.arguments.length = 0; // isle.js already holds a reference to this array.
+    try {
+        const dir = module.FS_createPath('/', 'libsdl/isledecomp/isle', true, true);
+        const bytes = new TextEncoder().encode(config);
+        module.FS_createDataFile(dir, CONFIG_FILE, bytes, true, true);
+    } catch (error) {
+        console.warn('Could not preload session settings, using game defaults', error);
+    }
+}
+
+function startGame(state) {
     const mainContainer = document.getElementById('main-container');
-    const canvasWrapper = document.getElementById('canvas-wrapper');
     const canvas = document.getElementById('canvas');
 
-    if (!window.Module.running) return;
-
     mainContainer.style.display = 'none';
-    canvasWrapper.style.display = 'grid';
 
     document.documentElement.style.overflow = 'hidden';
     document.documentElement.style.overscrollBehavior = 'none';
 
-    window.Module["disableOffscreenCanvases"] ||= rendererValue === "0 0x682656f3 0x0 0x0 0x2000000";
+    window.Module["disableOffscreenCanvases"] ||= state['3D Device ID'] === SOFTWARE_RENDERER;
 
     window.Module["removeRunDependency"]("isle");
     canvas.focus();
@@ -69,19 +107,21 @@ export function startGame(rendererValue) {
 export function setupCanvasEvents() {
     const canvas = document.getElementById('canvas');
     const loadingGifOverlay = document.getElementById('loading-gif-overlay');
-    const statusMessageBar = document.getElementById('emscripten-status-message');
 
     canvas.addEventListener('presenterProgress', function (event) {
         // Intro animation is ready
         if (event.detail.objectName === 'Lego_Smk' && event.detail.tickleState === 1) {
             loadingGifOverlay.style.display = 'none';
             canvas.style.setProperty('display', 'block', 'important');
+            canvas.focus();
             debugUIVisible.set(true);
         }
         else if (progressUpdates < 1003) {
             progressUpdates++;
-            const percent = (progressUpdates / 1003 * 100).toFixed();
-            statusMessageBar.innerHTML = 'Loading LEGO® Island... please wait! <code>' + percent + '%</code>';
+            const percent = Math.round(progressUpdates / 1003 * 100);
+            if (percent !== get(launchStatus).progress) {
+                launchStatus.set({ label: 'Loading LEGO® Island', progress: percent });
+            }
         }
     });
 
@@ -130,7 +170,7 @@ export function setupCanvasEvents() {
     });
 
     canvas.addEventListener('extensionProgress', function (event) {
-        statusMessageBar.innerHTML = 'Loading ' + event.detail.name + '... please wait! <code>' + event.detail.progress + '%</code>';
+        launchStatus.set({ label: 'Loading ' + event.detail.name, progress: event.detail.progress });
     });
 
     canvas.addEventListener('saveSlotWritten', function (event) {
@@ -147,8 +187,11 @@ export function setupCanvasEvents() {
     window.addEventListener('game-crash', function (event) {
         if (crashed) return;
         crashed = true;
-        var detail = event.detail;
-        gameCrashed.set({
+        const detail = event.detail;
+        // Keep the guide and editor usable if a background engine download
+        // fails before the player asks to launch.
+        if (detail.startFailed && !window.Module.running) notifyReady(detail.stack || 'Engine unavailable');
+        if (get(gameRunning) || get(startingGame)) gameCrashed.set({
             stack: detail.stack,
             startFailed: detail.startFailed,
             rendererFailed: !!detail.startFailed && !!detail.consoleTail?.includes('Failed to create a renderer'),
@@ -170,7 +213,7 @@ export function setupCanvasEvents() {
                 headers: { 'Content-Type': 'application/json' },
                 keepalive: true,
                 credentials: 'include'
-            });
+            }).catch(() => {});
         } catch (e) {}
     });
 }

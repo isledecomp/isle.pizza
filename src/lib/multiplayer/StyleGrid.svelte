@@ -6,7 +6,7 @@
 
 <div class="style-grid">
     {#each options as opt, i}
-        <button class="style-btn" class:selected={selected === i}
+        <button class="style-btn" aria-pressed={selected === i} class:selected={selected === i}
             onclick={() => onSelect(i)}>
             <span class="style-emoji">{opt.emoji}</span>
             <span class="style-label">{opt.label}</span>
@@ -63,7 +63,7 @@
     }
 
     .style-label {
-        font-size: 0.7em;
+        font-size: 11px;
         color: var(--color-text-muted);
         line-height: 1;
     }

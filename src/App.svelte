@@ -1,21 +1,20 @@
 <script>
-    import { onMount } from 'svelte';
-    import { computePosition, flip, shift, offset } from '@floating-ui/dom';
-    import { get } from 'svelte/store';
-    import { currentPage, debugEnabled, gameRunning, multiplayerRoom, opfsDisabled, scenePlayerEventId, scenePlayerData, matchPathRoute, parseRoute, isHashRoute, pageForLink, tryDecodeSceneData, initialInvalidRoom } from './stores.js';
+    import { onMount, tick } from 'svelte';
+    import { autoUpdate, computePosition, flip, shift, offset } from '@floating-ui/dom';
+    import { currentPage, canGoBack, pageSearch, startingGame, gameCrashed, debugEnabled, gameRunning, multiplayerRoom, opfsDisabled, scenePlayerEventId, scenePlayerData, matchPathRoute, parseRoute, isHashRoute, pageForLink, tryDecodeSceneData, initialInvalidRoom } from './stores.js';
     import { navigateTo, pageUrl } from './core/navigation.js';
     import { showToast } from './core/toast.js';
-    import { registerServiceWorker, checkCacheStatus, requestPersistentStorage } from './core/service-worker.js';
+    import { registerServiceWorker, requestPersistentStorage } from './core/service-worker.js';
     import { setupCanvasEvents } from './core/emscripten.js';
     import { initMemories } from './core/memories.js';
     import { initCloudSync } from './core/cloud-sync.js';
     import { initAuth } from './core/auth.js';
     import { initThumbnails } from './core/thumbnails.js';
     import { initPageMeta } from './core/page-meta.js';
-    import { initSettings } from './core/settings.js';
-    import { loadCharacterIcons } from './core/character-icons.js';
+    import { initSettings, refreshSettings } from './core/settings.js';
+    import { characterIcons, loadCharacterIcons } from './core/character-icons.js';
     import TopContent from './lib/TopContent.svelte';
-    import AccountIndicator from './lib/AccountIndicator.svelte';
+    import AccountIndicator, { preloadImages as menuImages } from './lib/AccountIndicator.svelte';
     import MemoriesPage, { preloadImages as memoriesImages } from './lib/MemoriesPage.svelte';
     import Controls from './lib/Controls.svelte';
     import ReadMePage, { preloadImages as readMeImages } from './lib/ReadMePage.svelte';
@@ -33,63 +32,59 @@
     import CanvasWrapper from './lib/CanvasWrapper.svelte';
     import CrashOverlay from './lib/CrashOverlay.svelte';
 
-    async function positionTooltip(trigger) {
-        const tooltip = trigger.querySelector('.tooltip-content');
-        if (!tooltip) return;
-
-        // Temporarily expand tooltip for measurement (keep invisible)
-        tooltip.style.maxHeight = 'none';
-        tooltip.style.padding = '10px';
-        tooltip.style.visibility = 'hidden';
-        tooltip.style.opacity = '0';
-
-        const { x, y } = await computePosition(trigger, tooltip, {
-            placement: 'top',
-            middleware: [
-                offset(8),
-                flip(),
-                shift({ padding: 8 })
-            ]
-        });
-
-        Object.assign(tooltip.style, {
-            left: `${x}px`,
-            top: `${y}px`,
-            // Clear temporary styles - CSS will handle final visibility
-            maxHeight: '',
-            padding: '',
-            visibility: '',
-            opacity: ''
-        });
-    }
-
     function setupTooltips() {
-        const isTouchDevice = window.matchMedia('(any-pointer: coarse)').matches;
+        let active, stopPositioning;
+        let pinned = false;
+        let count = 0;
 
-        // Touch devices: position and show on click
-        document.addEventListener('click', async (e) => {
-            const trigger = e.target.closest('.tooltip-trigger');
-            if (trigger) {
-                e.preventDefault();
-                e.stopPropagation();
-                const wasActive = trigger.classList.contains('active');
-                document.querySelectorAll('.tooltip-trigger.active').forEach(t => t.classList.remove('active'));
-                if (!wasActive) {
-                    await positionTooltip(trigger);
-                    trigger.classList.add('active');
-                }
-            } else {
-                document.querySelectorAll('.tooltip-trigger.active').forEach(t => t.classList.remove('active'));
-            }
-        });
-
-        // Desktop: position on hover
-        if (!isTouchDevice) {
-            document.addEventListener('mouseenter', (e) => {
-                const trigger = e.target.closest?.('.tooltip-trigger');
-                if (trigger) positionTooltip(trigger);
-            }, true);
+        function close() {
+            stopPositioning?.();
+            active?.classList.remove('active');
+            active?.setAttribute('aria-expanded', 'false');
+            active = null;
+            pinned = false;
         }
+
+        function show(trigger, persist) {
+            const tooltip = trigger.querySelector('.tooltip-content');
+            if (!tooltip) return;
+            close();
+            active = trigger;
+            pinned = persist;
+            tooltip.id ||= 'tip-' + ++count;
+            trigger.setAttribute('aria-describedby', tooltip.id);
+            trigger.setAttribute('aria-expanded', 'true');
+            trigger.classList.add('active');
+            stopPositioning = autoUpdate(trigger, tooltip, async () => {
+                const { x, y } = await computePosition(trigger, tooltip, {
+                    strategy: 'fixed', placement: 'top',
+                    middleware: [offset(8), flip(), shift({ padding: 8 })]
+                });
+                tooltip.style.left = x + 'px';
+                tooltip.style.top = y + 'px';
+            });
+        }
+
+        document.addEventListener('click', e => {
+            const trigger = e.target.closest?.('.tooltip-trigger');
+            if (!trigger || (pinned && active === trigger)) return close();
+            e.preventDefault();
+            show(trigger, true);
+        });
+        document.addEventListener('keydown', e => {
+            if (e.key === 'Escape') close();
+        });
+        document.addEventListener('focusin', e => {
+            if (active && !active.contains(e.target)) close();
+        });
+        document.addEventListener('pointerover', e => {
+            const trigger = e.target.closest?.('.tooltip-trigger');
+            if (trigger && e.pointerType === 'mouse' && !pinned) show(trigger, false);
+        });
+        document.addEventListener('pointerout', e => {
+            if (active && !pinned && !active.contains(e.relatedTarget)) close();
+        });
+        window.addEventListener('popstate', close);
     }
 
     function setupInternalLinks() {
@@ -98,50 +93,86 @@
             const link = e.target.closest?.('a[href]');
             if (!link || (link.target && link.target !== '_self') || link.hasAttribute('download')) return;
             const url = new URL(link.href);
-            if (url.origin !== window.location.origin || url.search) return;
+            if (url.origin !== window.location.origin) return;
             const page = pageForLink(url);
             if (!page) return;
             e.preventDefault();
-            navigateTo(page);
+            const samePageLink = page === $currentPage && url.search !== $pageSearch;
+            navigateTo(page, url.search);
+            // Explicit links between tabs should reveal the destination.
+            // Switching tabs in place still keeps the current scroll position.
+            if (samePageLink) focusPage();
         });
     }
 
-    initSettings().then(() => {
-        checkCacheStatus();
-        if (!get(opfsDisabled)) loadCharacterIcons();
-    });
+    let settingsReady = false;
+    let loadedIcons = false;
+    let startedThumbnails = false;
+    function prepareEditor() {
+        if (!settingsReady || $opfsDisabled || loadedIcons) return;
+        loadedIcons = true;
+        loadCharacterIcons().catch(error => {
+            loadedIcons = false;
+            characterIcons.set(null);
+            console.warn('Character icons unavailable', error);
+        });
+    }
+    $: if (settingsReady && $currentPage === 'save-editor') prepareEditor();
+    $: if (!startedThumbnails && ['memories', 'latest-memories'].includes($currentPage)) {
+        startedThumbnails = true;
+        initThumbnails();
+    }
 
-    const preloadedImages = [];
+    initSettings().then(() => {
+        settingsReady = true;
+    });
+    $: if ($currentPage === 'configure') refreshSettings();
+
+    const preloadedImages = new Map();
+    function warmImage(src) {
+        if (src.startsWith('data:') && preloadedImages.has(src)) return;
+        const image = new Image();
+        image.src = src;
+        preloadedImages.set(src, image);
+        return image.decode().catch(() => {});
+    }
+
+    // WebKit can need an extra frame to decode even inline icons on a direct
+    // /read-me visit. Only these bundled thumbnails affect the first paint.
+    let readMeReady = false;
+    Promise.all(readMeImages.map(warmImage)).then(() => { readMeReady = true; });
+    $: waitingForReadMe = $currentPage === 'read-me' && !readMeReady;
+
     let openedPages = new Set([$currentPage]);
     $: if (!openedPages.has($currentPage)) openedPages = new Set(openedPages).add($currentPage);
 
     onMount(async () => {
         const pageImages = new Set([
-            ...readMeImages,
+            ...menuImages,
+            'images/later.webp',
+            'images/bonus.webp',
             ...configureImages,
             ...freeStuffImages,
             ...saveEditorImages,
             ...multiplayerImages,
             ...memoriesImages,
-            ...latestMemoriesImages
+            ...latestMemoriesImages,
+            'images/ogel.webp',
+            'images/infoface.webp',
+            'images/infosign.webp'
         ]);
-        for (const src of pageImages) {
-            const image = new Image();
-            image.src = src;
-            preloadedImages.push(image);
+        function warmImages() {
+            pageImages.forEach(warmImage);
         }
+        warmImages();
 
         // Disable browser's automatic scroll restoration
         if ('scrollRestoration' in history) {
             history.scrollRestoration = 'manual';
         }
 
-        // Register service worker and initialize
-        registerServiceWorker().then((registration) => {
-            if (registration) {
-                checkCacheStatus();
-            }
-        });
+        // Chromium switches image caches when the first worker takes control.
+        registerServiceWorker(warmImages);
 
         // Request persistent storage to protect OPFS data from browser eviction
         requestPersistentStorage();
@@ -153,7 +184,6 @@
         initMemories();
         initCloudSync();
         initAuth();
-        initThumbnails();
 
         // Setup global tooltip positioning
         setupTooltips();
@@ -177,7 +207,7 @@
         if (initialInvalidRoom) {
             history.replaceState(state, '', pageUrl('multiplayer'));
         } else if (pathRoute) {
-            history.replaceState(state, '', initialPath);
+            history.replaceState(state, '', initialPath + location.search);
         } else if (hashRoute) {
             history.replaceState({ page: 'main' }, '', '/');
             history.pushState({ ...state, fromApp: true }, '', pageUrl(state.page, state.room));
@@ -188,6 +218,7 @@
             history.replaceState(state, '', window.location.pathname);
         }
 
+        canGoBack.set(!!history.state?.fromApp);
         initPageMeta();
 
         // Show error toast if initial URL had an invalid room
@@ -197,7 +228,15 @@
 
         // Handle browser back/forward
         window.addEventListener('popstate', (e) => {
-            if (e.state && e.state.page === 'multiplayer') {
+            // Once Play starts the engine owns the session until reload.
+            // Changing the hidden lobby would remove the active room controls.
+            if ($startingGame || $gameRunning) return;
+            canGoBack.set(!!e.state?.fromApp);
+            if (e.state?.page !== 'multiplayer') multiplayerRoom.set(null);
+            pageSearch.set(location.search);
+            const restoreY = e.state?.scrollY || 0;
+            tick().then(() => requestAnimationFrame(() => window.scrollTo(0, restoreY)));
+            if (e.state?.page === 'multiplayer') {
                 multiplayerRoom.set(e.state.room || null);
                 currentPage.set('multiplayer');
             } else if (e.state && e.state.page === 'scene-player') {
@@ -220,9 +259,24 @@
         });
     });
 
-    // Scroll to top whenever page changes
-    $: $currentPage, window.scrollTo(0, 0);
+    let previousPage = $currentPage;
+    $: if (previousPage !== $currentPage && !waitingForReadMe) {
+        previousPage = $currentPage;
+        focusPage();
+    }
+
+    function focusPage() {
+        window.scrollTo(0, 0);
+        tick().then(() => {
+            const page = document.querySelector('.page-wrapper.active');
+            const heading = page?.querySelector('h1');
+            if (heading) heading.tabIndex = -1;
+            (heading || page?.querySelector('.page-back-button, #run-game-btn'))?.focus({ preventScroll: true });
+        });
+    }
 </script>
+
+<svelte:window onfocus={refreshSettings} />
 
 <!-- Audio element outside page routing so it persists across navigation -->
 <audio id="install-audio" loop preload="none">
@@ -233,17 +287,17 @@
 <UpdatePopup />
 <ConfigToast />
 
-{#if !$gameRunning}
-    <AccountIndicator />
+{#if !$gameRunning && !$startingGame && !$gameCrashed}
+    <AccountIndicator {prepareEditor} />
 {/if}
 
-<main id="main-container">
+<main id="main-container" inert={$startingGame || !!$gameCrashed} class:hidden={waitingForReadMe}>
     <div class="page-wrapper" class:active={$currentPage === 'main'}>
         <TopContent />
         <Controls />
     </div>
     <div class="page-wrapper" class:active={$currentPage === 'read-me'}>
-        {#if openedPages.has('read-me')}
+        {#if openedPages.has('read-me') && readMeReady}
             <ReadMePage />
         {/if}
     </div>
@@ -297,7 +351,7 @@
 <CanvasWrapper />
 <CrashOverlay />
 
-<MultiplayerOverlay />
+{#if !$gameCrashed}<MultiplayerOverlay />{/if}
 
 {#if $debugEnabled}
     <DebugPanel />

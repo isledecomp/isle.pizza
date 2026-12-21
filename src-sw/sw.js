@@ -6,16 +6,29 @@ workbox.setConfig({
 
 const { precacheAndRoute, cleanupOutdatedCaches, createHandlerBoundToURL } = workbox.precaching;
 const { registerRoute, NavigationRoute } = workbox.routing;
-const { Strategy } = workbox.strategies;
-const { CacheableResponsePlugin } = workbox.cacheableResponse;
+const { Strategy, CacheFirst } = workbox.strategies;
 const { RangeRequestsPlugin } = workbox.rangeRequests;
 
 const precacheManifest = self.__WB_MANIFEST;
-precacheAndRoute(precacheManifest);
+// Keep the editor bundle revisioned, but only download it on demand or
+// when installing for offline use. The launcher never needs this file.
+const editorFile = precacheManifest.find(entry => entry.url === 'save-editor.bin');
+const editorCachePrefix = 'isle-editor-';
+const editorCacheName = editorCachePrefix + editorFile?.revision;
+const validEditorResponse = response =>
+    response.status === 200 && !response.headers.get('content-type')?.includes('text/html');
+precacheAndRoute(precacheManifest.filter(entry => entry !== editorFile));
+registerRoute(
+    ({ url }) => url.origin === self.location.origin && url.pathname === '/save-editor.bin',
+    new CacheFirst({
+        cacheName: editorCacheName,
+        plugins: [{ cacheWillUpdate: async ({ response }) => validEditorResponse(response) ? response : null }]
+    })
+);
 cleanupOutdatedCaches();
 
 registerRoute(new NavigationRoute(createHandlerBoundToURL('/index.html'), {
-    allowlist: [/^\/(read-me|configure|free-stuff|save-editor|multiplayer)$/],
+    allowlist: [/^\/(read-me|configure|free-stuff|save-editor|multiplayer)(?:\?.*)?$/],
 }));
 
 const retiredGameFilesCacheName = 'isle-retired-game-files';
@@ -149,10 +162,9 @@ async function uninstallLanguagePack(language, client) {
     }
 }
 
-async function checkCacheStatus(language, hdTextures, siFiles, client) {
+async function checkCacheStatus(language, hdTextures, siFiles, client, requestId) {
     const cacheName = getLanguageCacheName(language);
-    const cache = await caches.open(cacheName);
-    const requests = await cache.keys();
+    const requests = await caches.has(cacheName) ? await (await caches.open(cacheName)).keys() : [];
     const cachedUrls = new Set(requests.map(req => {
         const url = new URL(req.url);
         return url.pathname + url.search;
@@ -166,11 +178,21 @@ async function checkCacheStatus(language, hdTextures, siFiles, client) {
     }
     const missingFiles = requiredFiles.map(offlinePath).filter(file => !cachedUrls.has(file));
 
+    // Only entire groups have size estimates. File counts aren't proportional
+    // to bytes, particularly for game scripts with embedded audio and video.
+    function missingGroup(files) {
+        const count = files.filter(file => missingFiles.includes(offlinePath(file))).length;
+        if (count === 0) return 'none';
+        return count === files.length ? 'all' : 'partial';
+    }
+
     client.postMessage({
         action: 'cache_status',
+        requestId,
         isInstalled: missingFiles.length === 0,
-        missingFiles: missingFiles,
-        language: language
+        missingFiles,
+        missingGroups: { game: missingGroup(gameFiles), textures: missingGroup(textureFiles) },
+        language
     });
 }
 
@@ -181,21 +203,40 @@ registerRoute(
 
 self.addEventListener('install', event => {
     event.waitUntil(retainPreviousGameFiles());
+    // Preserve offline editor access when upgrading an existing installation.
+    event.waitUntil((async () => {
+        const installed = await caches.match('/LEGO/data/WORLD.WDB', { ignoreVary: true });
+        if (installed && editorFile) {
+            const cache = await caches.open(editorCacheName);
+            if (!await cache.match('/save-editor.bin')) {
+                const response = await fetch('/save-editor.bin');
+                if (!validEditorResponse(response)) throw new Error('Save editor unavailable');
+                await cache.put('/save-editor.bin', response);
+            }
+        }
+    })());
     self.skipWaiting();
 });
 
-self.addEventListener('activate', () => {
+self.addEventListener('activate', event => {
+    // Firefox can wait on a blocked game worker when claiming clients.
+    // Keep that promise out of waitUntil so it cannot stall page requests.
     self.clients.claim();
+    event.waitUntil((async () => {
+        for (const name of await caches.keys()) {
+            if (name.startsWith(editorCachePrefix) && name !== editorCacheName) await caches.delete(name);
+        }
+    })());
 });
 
 self.addEventListener('message', (event) => {
     if (event.data && event.data.action) {
         switch (event.data.action) {
             case 'uninstall_language_pack':
-                uninstallLanguagePack(event.data.language, event.source);
+                event.waitUntil(uninstallLanguagePack(event.data.language, event.source));
                 break;
             case 'check_cache_status':
-                checkCacheStatus(event.data.language, event.data.hdTextures, event.data.siFiles, event.source);
+                event.waitUntil(checkCacheStatus(event.data.language, event.data.hdTextures, event.data.siFiles, event.source, event.data.requestId));
                 break;
         }
     }

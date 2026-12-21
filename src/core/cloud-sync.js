@@ -1,20 +1,23 @@
 // Cloud sync for save files and config
-import { authSession, authReady } from './auth.js';
+import { queueSync, setSyncStatus } from './sync-status.js';
+import { applyCloudConfig, readIni, settingsReady } from './settings.js';
+import { authSession } from './auth.js';
 import { API_URL } from './config.js';
-import { readBinaryFile, writeBinaryFile, writeTextFile, getFileHandle, getOpfsRoot, CONFIG_FILE } from './opfs.js';
+import { readStoredFile, writeBinaryFile, getOpfsRoot } from './opfs.js';
 import { PLAYERS_FILE, HISTORY_FILE, getSaveFileName } from './savegame/constants.js';
 import { clearPlayersCache } from './savegame/index.js';
-import { configVersion, savesVersion } from '../stores.js';
+import { savesVersion } from '../stores.js';
 
 // All save files we sync
 const SAVE_FILES = [
-    ...Array.from({ length: 9 }, (_, i) => getSaveFileName(i)),
+    ...Array.from({ length: 10 }, (_, i) => getSaveFileName(i)),
     PLAYERS_FILE,
     HISTORY_FILE,
 ];
 
-let currentSession = null;
-let opfsAvailable = false;
+let currentSession; // undefined while checking the session, null when signed out
+let pendingConfig = null;
+let configRevision = 0;
 
 // --- Sync state (localStorage) ---
 
@@ -25,7 +28,7 @@ function loadSyncState() {
         const raw = localStorage.getItem(SYNC_STATE_KEY);
         if (raw) {
             const state = JSON.parse(raw);
-            return { synced: state.synced || {}, dirty: new Set(state.dirty || []) };
+            return { synced: state.synced || {}, dirty: new Set(state.dirty || []), configOwner: state.configOwner };
         }
     } catch {}
     return { synced: {}, dirty: new Set() };
@@ -35,6 +38,7 @@ function saveSyncState(state) {
     try {
         localStorage.setItem(SYNC_STATE_KEY, JSON.stringify({
             synced: state.synced,
+            configOwner: state.configOwner,
             dirty: [...state.dirty],
         }));
     } catch {}
@@ -61,6 +65,11 @@ function trackWrite(filename) {
     }
 }
 
+function markConfigDirty() {
+    syncState.configOwner = currentSession.user.id;
+    saveSyncState(syncState);
+}
+
 // --- Hashing ---
 
 async function hashBuffer(buffer) {
@@ -71,22 +80,32 @@ async function hashBuffer(buffer) {
 // --- Init ---
 
 export async function initCloudSync() {
-    opfsAvailable = !!(await getOpfsRoot());
-    if (!opfsAvailable) return;
+    // Configure can accept edits before the session lookup completes. Keep
+    // those edits for this lookup only, never for a later sign-in.
+    window.addEventListener('opfs-config-written', (e) => {
+        if (currentSession === null) return;
+        pendingConfig = e.detail.iniText;
+        configRevision++;
+        if (currentSession) {
+            markConfigDirty();
+            queueSync('settings', uploadConfig);
+        }
+    });
 
-    currentSession = await authReady;
-    if (currentSession) {
-        await syncOnLogin();
-    }
+    await settingsReady;
+    const opfsAvailable = !!(await getOpfsRoot());
+    if (!opfsAvailable) return;
 
     authSession.subscribe(session => {
         if (session === undefined) return;
         const wasLoggedIn = !!currentSession;
         const nowLoggedIn = !!session;
         currentSession = session;
+        if (!session) pendingConfig = null;
         if (wasLoggedIn === nowLoggedIn) return;
         if (nowLoggedIn) {
-            syncOnLogin();
+            if (pendingConfig !== null) markConfigDirty();
+            retryCloudSync();
         } else {
             // On logout, cancel pending uploads and clear sync state
             if (uploadTimer) clearTimeout(uploadTimer);
@@ -110,18 +129,14 @@ export async function initCloudSync() {
     window.addEventListener('opfs-save-file-written', (e) => {
         trackWrite(e.detail.filename);
     });
-
-    // Listen for config writes
-    window.addEventListener('opfs-config-written', (e) => {
-        if (currentSession) {
-            uploadConfig(e.detail.iniText);
-        }
-    });
 }
 
-async function syncOnLogin() {
-    await syncSaves().catch(e => console.warn('[CloudSync] Save sync failed:', e));
-    await syncConfig().catch(e => console.warn('[CloudSync] Config sync failed:', e));
+export function retryCloudSync() {
+    if (!currentSession) return;
+    return Promise.all([
+        queueSync('saves', syncSaves),
+        queueSync('settings', pendingConfig === null ? syncConfig : uploadConfig)
+    ]);
 }
 
 // --- Helpers ---
@@ -147,10 +162,19 @@ function base64ToArrayBuffer(base64) {
 // --- Save sync (bidirectional, hash-based) ---
 
 async function syncSaves() {
+    // A full sync includes all edits queued before it starts. Writes made
+    // while reading or uploading files still schedule their own upload.
+    clearTimeout(uploadTimer);
+    uploadTimer = null;
+    pendingFiles.clear();
+    setSyncStatus('pendingSaves', 'idle');
+    const owner = currentSession;
     const files = [];
+    const root = await getOpfsRoot();
 
     for (const filename of SAVE_FILES) {
-        const data = await readBinaryFile(filename);
+        const file = await readStoredFile(root, filename);
+        const data = await file?.arrayBuffer();
         const localHash = data ? await hashBuffer(data) : null;
         const syncedHash = syncState.synced[filename] || null;
         const isDirty = localHash !== null && (localHash !== syncedHash || syncState.dirty.has(filename));
@@ -162,6 +186,7 @@ async function syncSaves() {
         });
     }
 
+    if (owner !== currentSession) return;
     const res = await fetch(`${API_URL}/api/cloud/saves/sync`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -169,24 +194,37 @@ async function syncSaves() {
         body: JSON.stringify({ files }),
     });
 
-    if (!res.ok) return;
+    if (!res.ok) throw new Error('Cloud request failed');
 
     const { files: responseFiles } = await res.json();
-    if (!Array.isArray(responseFiles)) return;
+    if (!Array.isArray(responseFiles)) throw new Error('Missing saves response');
 
+    // A server may accept only some slots. Keep the others dirty for retry
+    // without blocking unrelated restores or replacing unconfirmed edits.
+    let unconfirmed = false;
     let wroteAnyFile = false;
 
-    for (const serverFile of responseFiles) {
+    for (const local of files) {
+        if (owner !== currentSession) return;
+        if (pendingFiles.has(local.filename)) continue;
+        const serverFile = responseFiles.find(file => file.filename === local.filename);
+        if (local.data && serverFile?.hash !== local.hash) {
+            unconfirmed = true;
+            continue;
+        }
+        if (!serverFile) continue;
         if (serverFile.data) {
             // Server sent data — write to OPFS
             try {
                 const buffer = base64ToArrayBuffer(serverFile.data);
-                await writeBinaryFile(serverFile.filename, buffer, true);
+                if (!await writeBinaryFile(serverFile.filename, buffer, true)) {
+                    throw new Error('Device storage unavailable');
+                }
                 if (serverFile.filename === PLAYERS_FILE) clearPlayersCache();
                 markClean(serverFile.filename, serverFile.hash);
                 wroteAnyFile = true;
             } catch (e) {
-                console.warn('[CloudSync] Failed to write save file:', serverFile.filename, e);
+                throw new Error('Unable to store ' + serverFile.filename, { cause: e });
             }
         } else if (serverFile.hash) {
             // Server accepted our data or confirmed same content
@@ -197,6 +235,7 @@ async function syncSaves() {
     if (wroteAnyFile) {
         savesVersion.update(n => n + 1);
     }
+    if (unconfirmed) throw new Error('Some saves were not acknowledged');
 }
 
 // --- Debounced incremental upload ---
@@ -207,7 +246,8 @@ const UPLOAD_DEBOUNCE_MS = 3000;
 
 function scheduleSaveUpload() {
     if (uploadTimer) clearTimeout(uploadTimer);
-    uploadTimer = setTimeout(flushSaveUpload, UPLOAD_DEBOUNCE_MS);
+    setSyncStatus('pendingSaves', 'pending');
+    uploadTimer = setTimeout(() => queueSync('saves', flushSaveUpload, syncSaves), UPLOAD_DEBOUNCE_MS);
 }
 
 async function flushSaveUpload() {
@@ -217,58 +257,58 @@ async function flushSaveUpload() {
         pendingFiles.clear();
         return;
     }
+    const owner = currentSession;
+    setSyncStatus('pendingSaves', 'idle');
     const filenames = [...pendingFiles];
     pendingFiles.clear();
     if (filenames.length === 0) return;
 
     const saves = [];
+    const root = await getOpfsRoot();
     for (const filename of filenames) {
-        const data = await readBinaryFile(filename);
+        const file = await readStoredFile(root, filename);
+        const data = await file?.arrayBuffer();
         if (data) {
             saves.push({ filename, data: arrayBufferToBase64(data) });
         }
     }
 
-    if (saves.length === 0) return;
-
-    try {
-        const res = await fetch(`${API_URL}/api/cloud/saves`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            credentials: 'include',
-            body: JSON.stringify({ saves }),
-        });
-        if (res.ok) {
-            const { hashes } = await res.json();
-            if (Array.isArray(hashes)) {
-                for (const { filename, hash } of hashes) {
-                    markClean(filename, hash);
-                }
-            }
-        } else if (res.status !== 401) {
-            for (const fn of filenames) pendingFiles.add(fn);
-            scheduleSaveUpload();
-        }
-    } catch (e) {
-        console.warn('[CloudSync] Save upload failed:', e);
-        for (const fn of filenames) pendingFiles.add(fn);
-        scheduleSaveUpload();
+    if (saves.length === 0 || owner !== currentSession) return;
+    const res = await fetch(`${API_URL}/api/cloud/saves`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({ saves }),
+    });
+    if (!res.ok) throw new Error('Save upload failed');
+    const { hashes, ok } = await res.json();
+    if (ok !== true || !Array.isArray(hashes)) throw new Error('Save upload not confirmed');
+    if (owner !== currentSession) return;
+    let unconfirmed = false;
+    for (const { filename } of saves) {
+        const hash = hashes.find(entry => entry.filename === filename)?.hash;
+        if (!hash) unconfirmed = true;
+        else if (!pendingFiles.has(filename)) markClean(filename, hash);
     }
+    if (unconfirmed) throw new Error('Some saves were not acknowledged');
 }
 
 // --- Config sync ---
 
 async function syncConfig() {
-    // Read local config
-    let localConfig = null;
-    try {
-        const handle = await getFileHandle(CONFIG_FILE, false);
-        if (handle) {
-            const file = await handle.getFile();
-            localConfig = await file.text();
-        }
-    } catch {}
+    const revision = configRevision;
+    const owner = currentSession;
+    // A previous launch can leave a room and relay in the local INI.
+    const localConfig = (await readIni(await getOpfsRoot()))?.split('[multiplayer]')[0];
 
+    if (owner !== currentSession || configRevision !== revision) return;
+    // A refresh while offline must not replace pending edits with an older
+    // server copy. Recover the text from the local file for the same user.
+    if (syncState.configOwner && syncState.configOwner === owner.user.id) {
+        if (!localConfig) throw new Error('Cannot read pending settings');
+        pendingConfig = localConfig;
+        return uploadConfig();
+    }
     const res = await fetch(`${API_URL}/api/cloud/config/sync`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -276,21 +316,29 @@ async function syncConfig() {
         body: JSON.stringify({ config: localConfig || '' }),
     });
 
-    if (!res.ok) return;
+    if (!res.ok) throw new Error('Cloud request failed');
 
     const { config: serverConfig } = await res.json();
-    if (!serverConfig) return;
-
-    // Server returned config — write to OPFS (cloud overrides local)
-    await writeTextFile(CONFIG_FILE, serverConfig, true);
-    configVersion.update(n => n + 1);
+    if (serverConfig !== null && typeof serverConfig !== 'string') throw new Error('Missing settings response');
+    if (serverConfig) {
+        await applyCloudConfig(serverConfig, () => owner === currentSession && configRevision === revision);
+    }
 }
 
-function uploadConfig(iniText) {
-    fetch(`${API_URL}/api/cloud/config`, {
+async function uploadConfig() {
+    const iniText = pendingConfig;
+    if (iniText === null) return;
+    const owner = currentSession;
+    const res = await fetch(`${API_URL}/api/cloud/config`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'include',
         body: JSON.stringify({ config: iniText }),
-    }).catch(e => console.warn('[CloudSync] Config upload failed:', e));
+    });
+    if (!res.ok || (await res.json())?.ok !== true) throw new Error('Settings upload failed');
+    if (owner === currentSession && pendingConfig === iniText) {
+        pendingConfig = null;
+        delete syncState.configOwner;
+        saveSyncState(syncState);
+    }
 }

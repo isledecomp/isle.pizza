@@ -1,26 +1,26 @@
 <script>
-    import { multiplayerDisabled } from '../stores.js';
+    export let retry;
+    export let checking;
 </script>
 
-{#if $multiplayerDisabled}
-    <blockquote class="error-box">
-        <p>The multiplayer server could not be reached. This feature is unavailable.</p>
-    </blockquote>
-{/if}
+<div class="error-box" role="status">
+    <span>Can’t reach multiplayer. We’ll keep trying while you’re here.</span>
+    <button class="preset-btn" onclick={retry} disabled={checking}>{checking ? 'Checking…' : 'Retry'}</button>
+</div>
 
 <style>
-.error-box {
-    padding: 15px 20px;
-    margin-bottom: 25px;
-    border-left: 3px solid #ff0011;
-    background-color: var(--color-bg-card);
-    border-radius: 0 8px 8px 0;
-}
-
-.error-box p {
-    font-style: italic;
-    color: #e0e0e0;
-    margin: 0;
-    font-size: 1em;
-}
+    .error-box {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        justify-content: space-between;
+        background: var(--color-bg-card);
+        color: var(--color-text-light);
+        font-size: 0.875rem;
+        border-left: 3px solid #ff7d72;
+        padding: 10px;
+        margin-bottom: 10px;
+        border-radius: 0 8px 8px 0;
+    }
+    button { flex: none; }
 </style>

@@ -42,13 +42,19 @@ self.onmessage = async (event) => {
                     }
                 }
                 await cachePromise;
+                // Some browsers can resolve put() without retaining the file.
+                // Check the key before moving on to the next large download.
+                if (!(await cache.keys(request, { ignoreVary: true })).length) {
+                    self.postMessage({ action: 'install_failed', reason: 'CacheWriteError' });
+                    return;
+                }
                 filesDownloaded++;
             }
 
             self.postMessage({ action: 'install_complete', success: true });
         } catch (error) {
             console.error("Download worker error:", error);
-            self.postMessage({ action: 'install_failed', error: error.message });
+            self.postMessage({ action: 'install_failed', reason: error.name });
         }
     }
 };

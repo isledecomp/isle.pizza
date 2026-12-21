@@ -138,6 +138,7 @@
     }
 
     function handleCompClick(e, comp) {
+        if (e.button !== 0 || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
         e.preventDefault();
         if (comp.synced) {
             navigateToMemory(comp.eventId);
@@ -213,7 +214,7 @@
     </div>
 
     <!-- Introduction -->
-    <button class="intro-toggle" onclick={() => introOpen = !introOpen}>
+    <button class="intro-toggle" aria-expanded={introOpen} onclick={() => introOpen = !introOpen}>
         <span class="intro-toggle-label">How does this work?</span>
         <span class="intro-toggle-arrow" class:open={introOpen}></span>
     </button>
@@ -251,6 +252,7 @@
         {#each locationGroups as group}
             <button
                 class="loc-card"
+                aria-pressed={selectedLocation === group.label}
                 class:selected={selectedLocation === group.label}
                 class:has-unlocks={group.unlocked > 0}
                 onclick={() => selectLocation(group.label)}
@@ -282,9 +284,9 @@
                 <h2>{selectedGroup.label}</h2>
                 <span class="detail-count">{selectedGroup.unlocked}/{selectedGroup.total}</span>
                 <div class="detail-filters">
-                    <button class="filter-btn" class:active={filter === 'all'} onclick={() => filter = 'all'}>All</button>
-                    <button class="filter-btn" class:active={filter === 'unlocked'} onclick={() => filter = 'unlocked'}>Unlocked</button>
-                    <button class="filter-btn" class:active={filter === 'locked'} onclick={() => filter = 'locked'}>Locked</button>
+                    <button class="filter-btn" aria-pressed={filter === 'all'} class:active={filter === 'all'} onclick={() => filter = 'all'}>All</button>
+                    <button class="filter-btn" aria-pressed={filter === 'unlocked'} class:active={filter === 'unlocked'} onclick={() => filter = 'unlocked'}>Unlocked</button>
+                    <button class="filter-btn" aria-pressed={filter === 'locked'} class:active={filter === 'locked'} onclick={() => filter = 'locked'}>Locked</button>
                     <span class="filter-sep"></span>
                     <button class="sort-btn" class:active={latestDir} onclick={() => cycleSort('latest')}>
                         Latest
@@ -315,8 +317,10 @@
                             <!-- Animation header (clickable for unlocked) -->
                             <button
                                 class="anim-header"
+                                disabled={!anim.unlocked}
+                                aria-expanded={anim.unlocked ? expandedAnims.has(anim.animIndex) : undefined}
                                 class:expandable={anim.unlocked}
-                                onclick={() => anim.unlocked && toggleAnim(anim.animIndex)}
+                                onclick={() => toggleAnim(anim.animIndex)}
                             >
                                 <span class="anim-icon">{anim.unlocked ? '\u2713' : '?'}</span>
                                 <span class="anim-title">{anim.title || `Animation #${anim.animIndex}`}</span>
@@ -331,7 +335,7 @@
 
                             <!-- Expanded completion rows -->
                             {#if anim.completions}
-                                <div class="completions" class:open={expandedAnims.has(anim.animIndex)}>
+                                <div class="completions" inert={!expandedAnims.has(anim.animIndex)} class:open={expandedAnims.has(anim.animIndex)}>
                                     <div class="completions-inner">
                                         {#each visibleCompletions(anim, showAllComps) as comp}
                                             <a class="comp-row" href={compHref(comp)} onclick={e => handleCompClick(e, comp)}>
@@ -416,7 +420,7 @@
     }
 
     .hero-text h1 {
-        font-size: 1.05em;
+        font-size: 19px;
         font-weight: 700;
         color: var(--color-text-light);
         margin: 0;
@@ -432,13 +436,13 @@
     }
 
     .hero-subtitle {
-        font-size: 0.75em;
+        font-size: 14px;
         color: var(--color-text-muted);
     }
 
     .hero-progress {
         font-family: 'Consolas', 'Menlo', monospace;
-        font-size: 11px;
+        font-size: 12px;
         white-space: nowrap;
         flex-shrink: 0;
     }
@@ -483,7 +487,7 @@
         border: none;
         font: inherit;
         cursor: pointer;
-        font-size: 0.75em;
+        font-size: 13px;
         color: var(--color-text-muted);
         transition: color 0.15s;
     }
@@ -521,7 +525,7 @@
     }
 
     .intro-text {
-        font-size: 0.8em;
+        font-size: 14px;
         line-height: 1.5;
         color: var(--color-text-medium);
         margin: 0 0 10px;
@@ -546,7 +550,7 @@
         background: var(--color-primary-glow);
         color: var(--color-primary);
         font-family: 'Consolas', 'Menlo', monospace;
-        font-size: 11px;
+        font-size: 12px;
         font-weight: 700;
         display: flex;
         align-items: center;
@@ -555,7 +559,7 @@
     }
 
     .step-text {
-        font-size: 0.8em;
+        font-size: 14px;
         color: var(--color-text-medium);
     }
 
@@ -569,6 +573,7 @@
 
     .loc-card {
         display: flex;
+        min-width: 0;
         flex-direction: column;
         align-items: center;
         padding: 8px 6px 6px;
@@ -598,6 +603,7 @@
 
     .loc-thumb {
         width: 68px;
+        max-width: 100%;
         height: 68px;
         border-radius: 5px;
         overflow: hidden;
@@ -621,17 +627,16 @@
     .loc-info {
         width: 100%;
         text-align: center;
+        margin-top: auto;
     }
 
     .loc-name {
-        font-size: 0.7em;
+        font-size: 13px;
         font-weight: 600;
         color: var(--color-text-medium);
         display: block;
         margin-bottom: 2px;
-        white-space: nowrap;
-        overflow: hidden;
-        text-overflow: ellipsis;
+        overflow-wrap: anywhere;
     }
 
     .loc-progress-row {
@@ -657,7 +662,7 @@
 
     .loc-count {
         font-family: 'Consolas', 'Menlo', monospace;
-        font-size: 9px;
+        font-size: 12px;
         color: var(--color-text-muted);
         white-space: nowrap;
     }
@@ -677,7 +682,7 @@
     }
 
     .detail-head h2 {
-        font-size: 0.9em;
+        font-size: 16px;
         font-weight: 700;
         color: var(--color-text-light);
         margin: 0;
@@ -685,7 +690,7 @@
 
     .detail-count {
         font-family: 'Consolas', 'Menlo', monospace;
-        font-size: 11px;
+        font-size: 12px;
         color: var(--color-text-muted);
     }
 
@@ -709,7 +714,7 @@
         background: none;
         font: inherit;
         color: var(--color-text-muted);
-        font-size: 0.75em;
+        font-size: 13px;
         cursor: pointer;
         transition: color 0.15s;
         border-bottom: 1.5px solid transparent;
@@ -750,7 +755,7 @@
     }
 
     .empty {
-        font-size: 0.8em;
+        font-size: 14px;
         color: var(--color-text-muted);
         text-align: center;
         padding: 20px 12px;
@@ -815,11 +820,10 @@
     .anim-title {
         flex: 1 1 0px;
         width: 0;
-        font-size: 0.8em;
+        font-size: 14px;
         color: var(--color-text-muted);
-        overflow: hidden;
-        text-overflow: ellipsis;
-        white-space: nowrap;
+        overflow-wrap: anywhere;
+        line-height: 1.3;
     }
 
     .anim-group.unlocked .anim-title {
@@ -833,7 +837,7 @@
     }
 
     .anim-count {
-        font-size: 0.65em;
+        font-size: 12px;
         font-family: 'Consolas', 'Menlo', monospace;
         color: var(--color-text-muted);
         white-space: nowrap;
@@ -896,7 +900,7 @@
     }
 
     .comp-av-fallback {
-        font-size: 10px;
+        font-size: 11px;
         font-weight: 700;
         color: var(--color-text-muted);
         text-transform: uppercase;
@@ -904,14 +908,12 @@
 
     /* --- Completion Rows --- */
     .completions {
-        display: grid;
-        grid-template-rows: 0fr;
-        transition: grid-template-rows 0.25s ease;
+        display: none;
         padding-left: 28px;
     }
 
     .completions.open {
-        grid-template-rows: 1fr;
+        display: block;
     }
 
     .completions-inner {
@@ -919,11 +921,6 @@
         flex-direction: column;
         gap: 2px;
         overflow: hidden;
-        padding-bottom: 0;
-        transition: padding-bottom 0.25s ease;
-    }
-
-    .completions.open .completions-inner {
         padding-bottom: 6px;
     }
 
@@ -960,7 +957,7 @@
     }
 
     .comp-name {
-        font-size: 0.72em;
+        font-size: 13px;
         color: var(--color-text-medium);
         overflow: hidden;
         text-overflow: ellipsis;
@@ -972,7 +969,7 @@
     }
 
     .comp-char {
-        font-size: 0.9em;
+        font-size: 12px;
         color: var(--color-text-muted);
         font-weight: 400;
         margin-left: 3px;
@@ -982,18 +979,18 @@
         color: var(--color-text-muted);
         margin: 0 5px;
         flex-shrink: 0;
-        font-size: 0.72em;
+        font-size: 12px;
     }
 
     .comp-more {
-        font-size: 0.68em;
+        font-size: 12px;
         color: var(--color-text-muted);
         margin-left: 5px;
         flex-shrink: 0;
     }
 
     .comp-time {
-        font-size: 0.65em;
+        font-size: 12px;
         color: var(--color-text-muted);
         white-space: nowrap;
     }
@@ -1003,7 +1000,7 @@
         border: none;
         font: inherit;
         color: var(--color-text-muted);
-        font-size: 0.7em;
+        font-size: 13px;
         cursor: pointer;
         padding: 6px 0;
         text-align: center;
@@ -1016,10 +1013,6 @@
 
     /* --- Responsive --- */
     @media (max-width: 480px) {
-        .hero-text h1 {
-            font-size: 0.9em;
-        }
-
         .hero-avatar {
             width: 48px;
             height: 48px;

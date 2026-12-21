@@ -8,7 +8,7 @@
     /* Text Colors */
     --color-text-light: #f0f0f0;
     --color-text-medium: #c0c0c0;
-    --color-text-muted: #888;
+    --color-text-muted: #aaa;
 
     /* Background Colors */
     --color-bg-dark: #1a1a1a;
@@ -55,6 +55,9 @@ button, a, label, input, select, .tooltip-trigger, .control-img, [role="button"]
 
 html {
     height: 100%;
+    /* Keep mobile browsers from enlarging individual blocks after rotation. */
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
 }
 
 body {
@@ -93,6 +96,7 @@ body {
 
 #canvas-wrapper {
     display: none;
+    z-index: 20;
     position: fixed;
     top: 0;
     left: 0;
@@ -118,11 +122,23 @@ body {
     grid-row: 1 / -1;
     width: 100%;
     height: 100%;
-    max-width: calc(100dvh * (640 / 480));
-    max-height: calc(100dvw * (480 / 640));
-    aspect-ratio: 640 / 480;
     box-sizing: border-box;
     outline: none;
+    background-color: #000000;
+    z-index: 2;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    overflow-y: auto;
+    touch-action: pan-y;
+}
+
+#loading-gif-overlay > :first-child {
+    margin-top: auto;
+}
+
+#loading-gif-overlay > :last-child {
+    margin-bottom: auto;
 }
 
 #canvas {
@@ -135,35 +151,6 @@ body {
     outline: none;
 }
 
-#loading-gif-overlay {
-    background-color: #000000;
-    border: none;
-    z-index: 2;
-    display: flex;
-    flex-direction: column;
-    justify-content: center;
-    align-items: center;
-}
-
-@media (max-height: 520px) {
-    #loading-gif-overlay {
-        max-width: none;
-        max-height: none;
-        aspect-ratio: auto;
-        justify-content: flex-start;
-        overflow-y: auto;
-        touch-action: pan-y;
-    }
-
-    #loading-gif-overlay > :first-child {
-        margin-top: auto;
-    }
-
-    #loading-gif-overlay > :last-child {
-        margin-bottom: auto;
-    }
-}
-
 #main-container {
     display: flex;
     flex-direction: column;
@@ -173,8 +160,15 @@ body {
     padding: 20px;
     border-radius: 10px;
     width: 900px;
+    min-width: 0;
     max-width: 95vw;
     touch-action: manipulation;
+}
+
+/* Keep the footer at the bottom of short pages while live data arrives.
+   The panels themselves retain their normal dimensions. */
+#main-container:has(.page-wrapper.active :is(#save-editor, .latest-inner)) {
+    min-height: calc(100svh - 60px);
 }
 
 #top-content {
@@ -198,11 +192,16 @@ body {
     height: auto;
     display: block;
     aspect-ratio: 1 / 1;
+    object-fit: contain;
     border: none;
     box-sizing: border-box;
 }
 
 #sound-toggle-emoji {
+    border: none;
+    background: none;
+    min-width: 40px;
+    min-height: 40px;
     position: absolute;
     top: 10px;
     left: 10px;
@@ -258,16 +257,6 @@ body {
     transform: scale(1.08);
 }
 
-.control-link img {
-    display: block;
-    width: 100%;
-    height: 100%;
-}
-
-.control-link:focus-visible {
-    outline-offset: 0;
-}
-
 #run-game-btn {
     aspect-ratio: 135 / 164;
 }
@@ -297,7 +286,8 @@ body {
 }
 
 .footer-disclaimer {
-    font-size: 0.7em;
+    margin-top: auto;
+    font-size: 12px;
     color: var(--color-text-muted);
     text-align: center;
     line-height: 1.4;
@@ -307,6 +297,7 @@ body {
 
 .footer-disclaimer p {
     margin: 4px 0;
+    text-wrap: balance;
 }
 
 .footer-disclaimer a {
@@ -327,10 +318,10 @@ body {
 
 .app-footer p {
     margin: 0;
-    font-size: 0.8em;
+    font-size: 0.7em;
     color: #777;
     font-family: 'Consolas', 'Menlo', monospace;
-    white-space: nowrap;
+    text-wrap: balance;
 }
 
 @media (max-width: 480px) {
@@ -499,7 +490,6 @@ body {
     font-size: 0.9em;
     font-weight: bold;
     cursor: pointer;
-    transition: all 0.2s ease;
     white-space: nowrap;
     flex-shrink: 0;
 }
@@ -553,7 +543,6 @@ body {
     content: '+';
     font-size: 1.2em;
     color: #666;
-    transition: transform 0.2s ease;
     margin-left: auto;
 }
 
@@ -562,30 +551,11 @@ body {
 }
 
 
-.config-card-content {
-    display: grid;
-    grid-template-rows: 0fr;
-    transition: grid-template-rows 0.3s ease, padding-bottom 0.3s ease;
-    padding: 0 16px;
-    padding-bottom: 0;
-}
-
+.config-card-content { display: none; }
 .config-card-content.open {
-    grid-template-rows: 1fr;
-    padding-bottom: 16px;
-}
-
-.config-card-content > div {
-    min-height: 0;
-    overflow: hidden;
-}
-
-@keyframes enable-tooltip-overflow {
-    to { overflow: visible; }
-}
-
-.config-card-content.open > div {
-    animation: enable-tooltip-overflow 0s 0.3s forwards;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    padding: 0 16px 16px;
 }
 
 /* Toggle switches */
@@ -670,7 +640,8 @@ body {
     margin-left: 8px;
     background-color: var(--color-border-dark);
     border-radius: 4px;
-    font-size: 0.75em;
+    font-size: 12px;
+    line-height: 1;
     color: var(--color-text-muted);
 }
 
@@ -681,7 +652,7 @@ body {
     padding: 2px 6px;
     margin-left: 8px;
     border-radius: 4px;
-    font-size: 0.75em;
+    font-size: 11px;
     font-weight: bold;
     text-transform: uppercase;
     background: var(--color-primary);
@@ -728,6 +699,9 @@ body {
 
 .tooltip-trigger {
     position: relative;
+    padding: 0;
+    border: none;
+    flex-shrink: 0;
     cursor: pointer;
     width: 16px;
     height: 16px;
@@ -752,7 +726,7 @@ body {
 }
 
 .tooltip-content {
-    position: absolute;
+    position: fixed;
     top: 0;
     left: 0;
     width: max-content;
@@ -761,7 +735,7 @@ body {
     color: var(--color-text-light);
     padding: 0;
     border-radius: 5px;
-    font-size: 0.85em;
+    font-size: 13px;
     font-weight: normal;
     line-height: 1.4;
     text-align: left;
@@ -774,18 +748,6 @@ body {
     max-height: 0;
 }
 
-/* Only use hover on devices with real hover support (not touch) */
-@media (hover: hover) {
-    .tooltip-trigger:hover>.tooltip-content {
-        opacity: 1;
-        visibility: visible;
-        padding: 10px;
-        max-height: none;
-        overflow: visible;
-    }
-}
-
-/* Active state for touch devices (controlled by JS) */
 .tooltip-trigger.active>.tooltip-content {
     opacity: 1;
     visibility: visible;
@@ -989,6 +951,11 @@ select:focus {
 }
 
 @media (max-width: 480px) {
+    /* The percentage below needs a definite width before the artwork loads. */
+    .video-container {
+        width: min(260px, 100%);
+    }
+
     #install-video {
         width: 90%;
         max-width: 280px;
@@ -1008,10 +975,6 @@ select:focus {
         font-size: 22px;
         top: 6px;
         left: 6px;
-    }
-
-    .page-content .page-back-button {
-        font-size: 22px;
     }
 
     .form-grid {
@@ -1183,3 +1146,11 @@ select:focus {
     }
 }
 
+
+:focus-visible:not([tabindex="-1"]),
+.option-item input:focus-visible + label,
+.toggle-switch input:focus-visible + .toggle-slider {
+    outline: 2px solid var(--color-primary);
+    outline-offset: 3px;
+}
+h1[tabindex="-1"]:focus { outline: none; }

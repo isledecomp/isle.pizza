@@ -1,10 +1,12 @@
 <script>
     import { onDestroy } from 'svelte';
+    import Modal from './Modal.svelte';
 
     export let url;
     export let shareText = '';
     export let compact = false;
 
+    let manualCopy = false;
     let feedback = '';
     let feedbackTimeout = null;
 
@@ -21,12 +23,16 @@
                 if (shareText) data.text = shareText;
                 await navigator.share(data);
                 showFeedback('Shared!');
-            } catch { /* user cancelled */ }
-        } else {
-            try {
-                await navigator.clipboard.writeText(url);
-                showFeedback('Copied!');
-            } catch { /* ignore */ }
+                return;
+            } catch (error) {
+                if (error.name === 'AbortError') return;
+            }
+        }
+        try {
+            await navigator.clipboard.writeText(url);
+            showFeedback('Copied!');
+        } catch {
+            manualCopy = true;
         }
     }
 
@@ -40,7 +46,7 @@
         Copied!
     </span>
     <!-- Visible content overlaid -->
-    <span class="share-visible">
+    <span class="share-visible" aria-live="polite">
         {#if feedback}
             <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
                 <polyline points="20 6 9 17 4 12"/>
@@ -56,7 +62,17 @@
     </span>
 </button>
 
+{#if manualCopy}
+    <Modal title="Copy link" onClose={() => manualCopy = false}>
+        <h2>Copy link</h2>
+        <p>Automatic copying is unavailable. Select the link and copy it to share.</p>
+        <input type="text" readonly value={url} aria-label="Link to share" onfocus={event => event.target.select()} />
+        <button class="modal-action" onclick={() => manualCopy = false}>Done</button>
+    </Modal>
+{/if}
+
 <style>
+    input { box-sizing: border-box; width: 100%; margin-bottom: 14px; padding: 8px; font-size: 16px; }
     .share-link-btn {
         position: relative;
         display: inline-flex;
@@ -109,6 +125,5 @@
 
     .share-link-btn.compact {
         padding: 3px 8px;
-        font-size: 0.7em;
     }
 </style>

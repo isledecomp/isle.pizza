@@ -1,18 +1,32 @@
 <script>
-    import { currentPage } from '../stores.js';
-
-    function goBack() {
-        // If there's a prior app page in history, go back to it.
-        // Otherwise (direct landing on a deep link), navigate home.
-        if (history.state?.fromApp) {
-            history.back();
-        } else {
-            currentPage.set('main');
-            history.pushState({ page: 'main', fromApp: true }, '', '/');
-        }
-    }
+    import { canGoBack } from '../stores.js';
 </script>
 
-<span class="page-back-button" role="button" aria-label="Go back to main menu" onclick={goBack} onkeydown={(e) => e.key === 'Enter' && goBack()} tabindex="0">
-    ← Back
-</span>
+<nav class="page-navigation" aria-label="Page navigation">
+    {#if $canGoBack}
+        <button class="page-back-button" onclick={() => history.back()}>← Back</button>
+    {:else}
+        <a class="page-back-button" href="/">← Home</a>
+    {/if}
+</nav>
+
+<style>
+    .page-navigation {
+        align-self: center;
+        width: min(100%, 700px);
+        display: flex;
+        align-items: center;
+        min-height: 40px;
+        margin: -20px 0 14px;
+    }
+    .page-navigation .page-back-button {
+        display: inline-flex;
+        align-items: center;
+        min-height: 40px;
+        border: 0;
+        background: none;
+        padding: 0 2px;
+        margin: 0;
+        font-size: 17px;
+    }
+</style>

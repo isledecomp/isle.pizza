@@ -1,48 +1,46 @@
 <script>
-    import { onDestroy } from 'svelte';
     import { fade } from 'svelte/transition';
+    import { autoUpdate, computePosition, offset, shift, size } from '@floating-ui/dom';
 
     export let open = false;
     export let triggerEl = null;
     export let onClose;
     export let align = 'center';
 
-    let popoverEl;
+    function position(panel) {
+        const middleware = [
+            offset(10),
+            shift({ padding: 8 }),
+            size({ padding: 8, apply({ availableHeight }) {
+                panel.style.maxHeight = `${Math.max(0, availableHeight)}px`;
+            } })
+        ];
+        return autoUpdate(triggerEl, panel, async () => {
+            const { x, y } = await computePosition(triggerEl, panel, {
+                placement: align === 'center' ? 'top' : `top-${align}`,
+                middleware
+            });
+            Object.assign(panel.style, { top: `${y}px`, left: `${x}px`, visibility: 'visible' });
+        });
+    }
 
     function handleKeydown(e) {
-        if (e.key === 'Escape') {
+        if (open && e.key === 'Escape') {
             onClose();
         }
     }
 
-    function handleClick(e) {
-        if (e.button !== 0) return; // Only close on left-click
-        if (e.buttons & 2) return;  // Don't close while right mouse button is held
-        if (!popoverEl || !triggerEl) return;
-        if (!popoverEl.contains(e.target) && !triggerEl.contains(e.target)) {
-            onClose();
-        }
+    function handleOutside(e) {
+        if (e.type === 'focusin' && e.target.id === 'canvas') return;
+        if (e.type === 'click' && (e.button !== 0 || e.buttons & 2)) return;
+        if (open && triggerEl && !triggerEl.contains(e.target)) onClose();
     }
-
-    $: {
-        if (open) {
-            window.addEventListener('keydown', handleKeydown);
-            window.addEventListener('click', handleClick, true);
-        } else {
-            window.removeEventListener('keydown', handleKeydown);
-            window.removeEventListener('click', handleClick, true);
-        }
-    }
-
-    onDestroy(() => {
-        window.removeEventListener('keydown', handleKeydown);
-        window.removeEventListener('click', handleClick, true);
-    });
 </script>
 
-{#if open}
-    <div class="popover" class:align-start={align === 'start'} class:align-end={align === 'end'} bind:this={popoverEl}
-        out:fade={{ duration: 120 }}>
+<svelte:window onkeydown={handleKeydown} onclickcapture={handleOutside} onfocusin={handleOutside} />
+
+{#if open && triggerEl}
+    <div class="popover" use:position out:fade={{ duration: 120 }}>
         <slot />
     </div>
 {/if}
@@ -50,9 +48,14 @@
 <style>
     .popover {
         position: absolute;
-        bottom: calc(100% + 10px);
-        left: 50%;
-        transform: translateX(-50%);
+        top: 0;
+        visibility: hidden;
+        box-sizing: border-box;
+        width: max-content;
+        max-width: calc(100vw - 16px);
+        overflow: auto;
+        overscroll-behavior: contain;
+        touch-action: pan-y;
         background: rgba(24, 24, 24, 0.95);
         border: 1px solid var(--color-border-medium);
         border-radius: 12px;
@@ -64,38 +67,8 @@
         animation: popover-in 0.15s ease-out;
     }
 
-    .popover.align-start {
-        left: 0;
-        transform: none;
-        animation: popover-in-start 0.15s ease-out;
-    }
-
-    .popover.align-end {
-        left: auto;
-        right: 0;
-        transform: none;
-        animation: popover-in-start 0.15s ease-out;
-    }
-
     @keyframes popover-in {
-        from {
-            opacity: 0;
-            transform: translateX(-50%) translateY(8px);
-        }
-        to {
-            opacity: 1;
-            transform: translateX(-50%) translateY(0);
-        }
-    }
-
-    @keyframes popover-in-start {
-        from {
-            opacity: 0;
-            transform: translateY(8px);
-        }
-        to {
-            opacity: 1;
-            transform: translateY(0);
-        }
+        from { opacity: 0; transform: translateY(8px); }
+        to { opacity: 1; transform: translateY(0); }
     }
 </style>

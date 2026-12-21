@@ -1,14 +1,15 @@
 <script>
     import { onMount, onDestroy } from 'svelte';
+    import EditorTooltip from '../EditorTooltip.svelte';
     import { ScoreCubeRenderer } from '../../core/rendering/ScoreCubeRenderer.js';
     import { findRoi } from '../../core/formats/WdbParser.js';
     import { getWdb } from '../../core/wdbCache.js';
-    import EditorTooltip from '../EditorTooltip.svelte';
 
     export let missions = {};
     export let onUpdate = () => {};
 
     let canvas;
+    let disposed = false;
     let renderer = null;
     let loading = true;
     let error = null;
@@ -20,6 +21,7 @@
     onMount(async () => {
         try {
             const { wdbParser: parser, wdbData: wdb } = await getWdb();
+            if (disposed) return;
 
             // Find ICUBE world and scormain model
             const icubeWorld = wdb.worlds.find(w => w.name === 'ICUBE');
@@ -66,6 +68,7 @@
     });
 
     onDestroy(() => {
+        disposed = true;
         renderer?.dispose();
     });
 
@@ -97,25 +100,20 @@
         if (renderer.wasDragged()) return;
 
         const hit = renderer.raycast(event);
-        if (hit) {
-            const missionKey = activities[hit.activity];
-            const actorId = hit.actor + 1; // Convert to 1-indexed
-
-            // Get current score and cycle to next
-            const currentScore = missions?.[missionKey]?.highScores?.[actorId] ?? 0;
-            const newScore = (currentScore + 1) % 4;
-
-            onUpdate({
-                missionType: missionKey,
-                actorId,
-                scoreType: 'highScore',
-                value: newScore
-            });
-        }
+        if (!hit) return;
+        const activity = activities[hit.activity];
+        const actorId = hit.actor + 1;
+        onUpdate(save => {
+            const current = save.missions?.[activity]?.highScores?.[actorId] ?? 0;
+            return { missionScore: { missionType: activity, actorId, scoreType: 'highScore', value: (current + 1) % 4 } };
+        });
     }
 </script>
 
-<EditorTooltip text="Click on the cube to cycle high scores. Changes are automatically saved." onResetCamera={() => renderer?.resetView()}>
+<EditorTooltip
+    text="Drag to rotate the cube. Tap a square to cycle through score colors."
+    onResetCamera={() => renderer?.resetView()}
+>
     <div class="score-cube-container">
         <canvas
             bind:this={canvas}
@@ -123,81 +121,26 @@
             height="300"
             onclick={handleClick}
             class:hidden={loading || error}
-            role="button"
-            tabindex="0"
-            aria-label="Score cube - click to edit scores"
+            aria-label="3D score cube"
         ></canvas>
-
         {#if loading}
-            <div class="overlay">
-                <div class="spinner"></div>
-            </div>
+            <p role="status">Loading score cube…</p>
         {:else if error}
-            <div class="overlay error">Error: {error}</div>
+            <p role="alert">The score cube couldn’t load. Reopen Scores to try again.</p>
         {/if}
     </div>
 </EditorTooltip>
 
 <style>
-    .score-cube-container {
-        position: relative;
-        min-width: 0;
-        margin-top: 16px;
-    }
-
+    .score-cube-container { width: 100%; padding-top: 16px; }
     canvas {
+        display: block;
         cursor: grab;
+        margin: auto;
         border-radius: 8px;
-        margin-bottom: 12px;
         max-width: 100%;
+        height: auto !important;
         aspect-ratio: 1;
     }
-
-    canvas:active {
-        cursor: grabbing;
-    }
-
-    canvas.hidden {
-        visibility: hidden;
-        position: absolute;
-    }
-
-    canvas:focus {
-        outline: none;
-    }
-
-    .overlay {
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        width: 200px;
-        height: 200px;
-        max-width: 100%;
-        padding-top: 20px;
-        color: var(--color-text-muted, #888);
-        font-size: 0.9em;
-    }
-
-    .overlay.error {
-        background: var(--color-bg-secondary, #1a1a2e);
-        border-radius: 8px;
-        color: var(--color-error, #e74c3c);
-        padding: 16px;
-        text-align: center;
-    }
-
-    .spinner {
-        width: 50px;
-        height: 50px;
-        border-radius: 50%;
-        background:
-            radial-gradient(transparent 55%, transparent 56%),
-            conic-gradient(var(--color-primary, #FFD700) 0deg 90deg, var(--color-border-dark, #333) 90deg 360deg);
-        animation: spin 1s linear infinite;
-    }
-
-    @keyframes spin {
-        from { transform: rotate(0deg); }
-        to { transform: rotate(360deg); }
-    }
+    canvas:active { cursor: grabbing; }
 </style>

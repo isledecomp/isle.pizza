@@ -28,6 +28,7 @@
     );
 
     let canvas;
+    let disposed = false;
     let renderer = null;
     let loading = true;
     let error = null;
@@ -37,7 +38,7 @@
     let wdbParser = null;
     let wdbData = null;
 
-    let globalIndex = 0;
+    export let globalIndex = 0;
 
     // Track current loaded part to avoid redundant reloads
     let loadedPartKey = null;
@@ -77,6 +78,7 @@
     onMount(async () => {
         try {
             const result = await getWdb();
+            if (disposed) return;
             wdbParser = result.wdbParser;
             wdbData = result.wdbData;
 
@@ -85,6 +87,7 @@
 
             // Load initial part
             await loadCurrentPart();
+            if (disposed) return;
 
             renderer.start();
             loading = false;
@@ -96,6 +99,7 @@
     });
 
     onDestroy(() => {
+        disposed = true;
         renderer?.dispose();
     });
 
@@ -105,6 +109,12 @@
         if (partKey !== loadedPartKey) {
             loadCurrentPart();
         }
+    }
+
+    // Reapply stored textures when the save buffer changes.
+    $: if (renderer && !loading && textureInfo && wdbTexture) {
+        const key = textureInfo.textureName.toLowerCase();
+        renderer.updateTexture(key, slot.act1State?.textures?.get(key) || wdbTexture);
     }
 
     // Check if current texture matches the WDB default.
@@ -132,6 +142,8 @@
         if (!wdbData || !wdbParser || !currentPart || !renderer) return;
 
         partError = null;
+        texturePalette = null;
+        preloadedDefaults = null;
         const partKey = `${slot?.slotNumber}-${vehicle}-${globalIndex}`;
 
         try {
@@ -207,8 +219,6 @@
             // Preload default .tex files in background for the texture picker
             if (textureInfo) {
                 preloadDefaultTextures(textureInfo);
-            } else {
-                preloadedDefaults = null;
             }
         } catch (e) {
             console.error('Failed to load part:', e);
@@ -217,7 +227,7 @@
     }
 
     async function preloadDefaultTextures(info) {
-        const results = await Promise.all(info.texFiles.map(async (texFile) => {
+        const results = await Promise.allSettled(info.texFiles.map(async (texFile) => {
             const buffer = await fetchTexture(texFile);
             if (!buffer) return null;
             const parsed = parseTex(buffer);
@@ -228,34 +238,19 @@
         }));
         // Only apply if textureInfo hasn't changed since we started
         if (textureInfo === info) {
-            preloadedDefaults = results.filter(Boolean);
+            preloadedDefaults = results.flatMap(r => r.status === 'fulfilled' && r.value ? [r.value] : []);
         }
     }
 
-    function prevPart() {
-        globalIndex = globalIndex > 0 ? globalIndex - 1 : allParts.length - 1;
-        loadedPartKey = null;
-    }
-
-    function nextPart() {
-        globalIndex = globalIndex < allParts.length - 1 ? globalIndex + 1 : 0;
-        loadedPartKey = null;
-    }
-
-    function cycleColor() {
+    function cycleColor(event) {
         if (!currentPart || partError) return;
-        if (renderer?.wasDragged()) return;
+        if (event && renderer?.wasDragged()) return;
 
-        // Find current color index and cycle to next
-        const currentIdx = LegoColorNames.indexOf(currentColorValue);
-        const nextIdx = (currentIdx + 1) % LegoColorNames.length;
-        const nextColor = LegoColorNames[nextIdx];
-
-        onUpdate({
-            variable: {
-                name: currentPart.variable,
-                value: nextColor
-            }
+        const { variable, defaultColor } = currentPart;
+        onUpdate(save => {
+            const color = save.variables.get(variable)?.value || defaultColor;
+            const next = (LegoColorNames.indexOf(color) + 1) % LegoColorNames.length;
+            return { variable: { name: variable, value: LegoColorNames[next] } };
         });
     }
 
@@ -272,10 +267,6 @@
         // Reset texture to WDB default (equivalent to WriteDefaultTexture in the game).
         // wdbTexture is already squared when cached in loadCurrentPart().
         if (canEditTexture && wdbTexture && renderer) {
-            const texKey = textureInfo.textureName.toLowerCase();
-
-            renderer.updateTexture(texKey, wdbTexture);
-
             update.texture = {
                 textureName: textureInfo.textureName,
                 textureData: wdbTexture
@@ -293,15 +284,10 @@
     function handleTextureSelect(textureData) {
         if (!textureInfo || !renderer) return;
 
-        const texKey = textureInfo.textureName.toLowerCase();
-
         // Square the texture for game compatibility — the game's DirectDraw
         // surfaces are always square, and LoadBits() expects matching dimensions.
         // No-op if already square.
         const saveData = squareTexture(textureData);
-
-        // Update preview immediately
-        renderer.updateTexture(texKey, saveData);
 
         // Save to file
         onUpdate({
@@ -317,31 +303,27 @@
 </script>
 
 <EditorPreview
-    tooltipText="Click on the part to cycle through colors. Use the texture button to customize textures on supported parts (vehicle must be fully built first). Changes are automatically saved."
+    count={allParts.length}
+    index={globalIndex}
+    indexDisplay={VehicleNames[vehicle]}
+    nameDisplay={currentPart?.label}
+    onSelect={i => globalIndex = i}
+    action="Change color"
+    hint={textureInfo && !canEditTexture ? 'Finish building this vehicle in the game to edit its texture.'
+        : 'Drag to rotate or tap the part to change color.'}
     onResetCamera={() => renderer?.resetView()}
     onCanvasReady={(el) => canvas = el}
     {loading}
     {error}
     secondaryError={partError}
     onCanvasClick={cycleColor}
-    canvasLabel="Click to change color"
-    onPrev={prevPart}
-    onNext={nextPart}
-    indexDisplay={VehicleNames[vehicle]}
-    nameDisplay={currentPart?.label || 'Unknown'}
     showReset={(!isDefaultColor || !isDefaultTexture) && !loading && !error && !partError}
     onReset={resetColor}
 >
     <svelte:fragment slot="side-buttons">
         {#if textureInfo}
-            <button
-                type="button"
-                class="side-btn"
-                class:disabled={!canEditTexture}
-                onclick={openTexturePicker}
-                disabled={!canEditTexture}
-                title={canEditTexture ? 'Edit texture' : 'Vehicle not placed in world'}
-            >
+            <button type="button" class="side-btn" onclick={openTexturePicker} disabled={!canEditTexture}
+                aria-label="Edit texture" title={canEditTexture ? 'Edit texture' : 'Finish building this vehicle first'}>
                 <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor">
                     <path d="M14.5 2.5a1.5 1.5 0 0 0-3 0v1h-2v-1a1.5 1.5 0 0 0-3 0v1h-2v-1a1.5 1.5 0 0 0-3 0v2h1v2h-1v2h1v2h-1v2a1.5 1.5 0 0 0 3 0v-1h2v1a1.5 1.5 0 0 0 3 0v-1h2v1a1.5 1.5 0 0 0 3 0v-2h-1v-2h1v-2h-1v-2h1v-2zm-3 2h-2v2h2v-2zm-5 0h-2v2h2v-2zm0 4h-2v2h2v-2zm5 0h-2v2h2v-2z"/>
                 </svg>
@@ -359,4 +341,3 @@
         onClose={() => showTextureModal = false}
     />
 {/if}
-

@@ -72,21 +72,25 @@ async function renderActors(wdbData, globalTextures, actorIndices) {
     const globalPartsMap = buildGlobalPartsMap(wdbData.globalParts);
     const defaultCharacters = new Array(ActorInfoInit.length).fill(null);
 
-    const canvas = new OffscreenCanvas(256, 256);
+    const canvas = new OffscreenCanvas(128, 128);
     const renderer = new ActorRenderer(canvas, { preserveDrawingBuffer: true });
     renderer.skipAnimations = true;
+    // loadActor already renders once. Set up the portrait camera before loading.
+    renderer.camera.position.set(0.6, 0.9, 1.2);
+    renderer.camera.lookAt([0, 0.7, 0]);
 
-    const result = {};
+    // Send portraits as rows become available instead of blocking the
+    // character picker until every actor has rendered.
+    let result = {};
     for (const i of actorIndices) {
         try {
             renderer.loadActor(i, defaultCharacters, globalPartsMap, globalTextures, null, null, null);
 
-            // Reposition camera to frame the head for a portrait thumbnail
-            renderer.camera.position.set(0.6, 0.9, 1.2);
-            renderer.camera.lookAt([0, 0.7, 0]);
-            renderer.glRenderer.render({ scene: renderer.scene, camera: renderer.camera });
-
             result[i] = await canvasToDataURL(canvas);
+            if (Object.keys(result).length === 3) {
+                self.postMessage({ type: 'portraits', thumbnails: result });
+                result = {};
+            }
         } catch (e) {
             // Skip actors that fail to render
         }
@@ -99,7 +103,7 @@ async function renderActors(wdbData, globalTextures, actorIndices) {
 self.onmessage = async (e) => {
     try {
         const response = await fetch('/LEGO/data/WORLD.WDB');
-        if (!response.ok) return;
+        if (!response.ok) throw new Error(`WORLD.WDB unavailable (${response.status})`);
 
         const buffer = await response.arrayBuffer();
         const wdbParser = new WdbParser(buffer);

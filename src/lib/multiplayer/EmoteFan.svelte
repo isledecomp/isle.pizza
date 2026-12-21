@@ -79,10 +79,10 @@
 
 </script>
 
-<div class="strip" class:visible class:countdown-lock={animLocked}>
+<div class="strip" inert={!visible || animLocked} class:visible class:countdown-lock={animLocked}>
     {#each stylePopovers as pop, i}
         <div class="indicator-wrapper" bind:this={triggers[i]}>
-            <button class="strip-btn" class:active={activePopover === pop.name}
+            <button class="strip-btn" class:active={activePopover === pop.name} aria-expanded={activePopover === pop.name} aria-label={pop.label}
                 onclick={() => togglePopover(pop.name)} title={pop.label}>
                 <span class="strip-emoji">{pop.emoji}</span>
                 <span class="strip-label">{pop.label}</span>
@@ -97,7 +97,7 @@
 
     <!-- Settings popover (includes Share, matching desktop) -->
     <div class="indicator-wrapper" bind:this={settingsTrigger}>
-        <button class="strip-btn" class:active={activePopover === 'settings'}
+        <button class="strip-btn" class:active={activePopover === 'settings'} aria-expanded={activePopover === 'settings'} aria-label="Settings"
             onclick={() => togglePopover('settings')} title="Settings">
             <span class="strip-emoji">&#x2699;&#xFE0F;</span>
             <span class="strip-label">Settings</span>
@@ -111,7 +111,7 @@
 
     <!-- Anims popover (animation discovery) -->
     <div class="indicator-wrapper" bind:this={actsTrigger}>
-        <button class="strip-btn" class:active={activePopover === 'acts'}
+        <button class="strip-btn" class:active={activePopover === 'acts'} aria-expanded={activePopover === 'acts'} aria-label="Animations"
             class:anims-disabled={animsDisabled}
             disabled={animsDisabled}
             onclick={() => togglePopover('acts')} title="Animations">
@@ -218,7 +218,7 @@
     }
 
     .strip-label {
-        font-size: 0.65em;
+        font-size: 11px;
         color: var(--color-text-muted);
         line-height: 1;
         white-space: nowrap;

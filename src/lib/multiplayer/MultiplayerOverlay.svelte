@@ -50,7 +50,7 @@
     });
 
     $: reconnecting = $connectionStatus === 'reconnecting';
-    $: connectionFailed = $connectionStatus === 'failed';
+    $: connectionFailed = $connectionStatus === 'failed' || $connectionStatus === 'rejected';
     $: disabled = $multiplayerPlayerCount == null || reconnecting || connectionFailed;
 
     // Close mobile UI when toolbar becomes disabled
@@ -159,12 +159,16 @@
             try {
                 await navigator.share({ text: "Let's play LEGO Island together!", url });
                 showShareFeedback('Shared!');
-            } catch { /* user cancelled */ }
+            } catch (error) {
+                if (error.name !== 'AbortError') showShareFeedback('Sharing failed');
+            }
         } else {
             try {
                 await navigator.clipboard.writeText(url);
                 showShareFeedback('Link copied!');
-            } catch { /* ignore */ }
+            } catch {
+                showShareFeedback('Couldn’t copy link');
+            }
         }
     }
 
@@ -178,7 +182,7 @@
 
 {#if $gameRunning && $multiplayerRoom}
     <!-- svelte-ignore a11y_no_static_element_interactions -->
-    <div use:keepVisible onpointerdown={handleMultiTouch}>
+    <div class="multiplayer-overlay" use:keepVisible onpointerdown={handleMultiTouch}>
         {#if isDesktop}
             <!-- Desktop: hotbar always in DOM so it can animate in/out -->
             <MultiplayerHotbar
@@ -198,7 +202,7 @@
 
             <!-- Minimal badge when hotbar is disabled -->
             {#if disabled}
-                <div class="desktop-badge" class:bump={badgeBump} class:reconnecting class:failed={connectionFailed}>
+                <div class="desktop-badge" role="status" class:bump={badgeBump} class:reconnecting class:failed={connectionFailed}>
                     {#if reconnecting}
                         <span class="status-dot pulse"></span>
                         <span class="status-text">Reconnecting</span>
@@ -244,6 +248,11 @@
 {/if}
 
 <style>
+    .multiplayer-overlay :global(button:focus-visible) {
+        outline: 2px solid var(--color-primary);
+        outline-offset: -3px;
+    }
+
     .desktop-badge {
         position: fixed;
         bottom: 8px;

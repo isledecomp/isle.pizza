@@ -17,9 +17,9 @@
                 </svg>
             </button>
         {/if}
-        <span class="tooltip-trigger">?
+        <button type="button" class="tooltip-trigger" aria-label="Editing help">?
             <span class="tooltip-content">{text}</span>
-        </span>
+        </button>
     </div>
     <div class="editor-tooltip-content">
         <slot />
@@ -59,6 +59,10 @@
 
     /* Expand touch target on mobile */
     @media (pointer: coarse) {
+        .tooltip-icons {
+            gap: 24px;
+            right: 12px;
+        }
         .reset-camera-btn::before {
             content: '';
             position: absolute;

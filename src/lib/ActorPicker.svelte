@@ -14,6 +14,7 @@
     let loading = true;
     let error = null;
     let carousel;
+    let destroyed = false;
 
     let globalPartsMap = null;
     let globalTextures = null;
@@ -36,6 +37,7 @@
         try {
             const { wdbData } = await getWdb();
 
+            if (destroyed) return;
             if (!wdbData.globalParts) throw new Error('No global parts found in WORLD.WDB');
 
             globalPartsMap = buildGlobalPartsMap(wdbData.globalParts);
@@ -57,6 +59,7 @@
     });
 
     onDestroy(() => {
+        destroyed = true;
         renderer?.dispose();
     });
 </script>
@@ -64,9 +67,9 @@
 <div class="actor-picker">
     <div class="actor-heading">
         <span class="actor-heading-label">Choose your character</span>
-        <span class="tooltip-trigger">?
+        <button type="button" class="tooltip-trigger" aria-label="About your character">?
             <span class="tooltip-content">This is the visual model you'll use in multiplayer, regardless of which actor is selected in the Infocenter.</span>
-        </span>
+        </button>
     </div>
     <div class="actor-preview">
         <div class="actor-preview-container">
@@ -76,10 +79,10 @@
                     <div class="actor-spinner"></div>
                 </div>
             {:else if error}
-                <div class="actor-preview-overlay error">{error}</div>
+                <div class="actor-preview-overlay error">Preview unavailable. You can still choose a character.</div>
             {/if}
         </div>
-        <span class="actor-name">{ActorDisplayNames[selectedIndex] || ActorInfoInit[selectedIndex].name}</span>
+        <span class="actor-name" aria-live="polite">{ActorDisplayNames[selectedIndex] || ActorInfoInit[selectedIndex].name}</span>
     </div>
 
     <div class="actor-carousel-wrap">
@@ -88,6 +91,7 @@
                 <button
                     class="actor-chip"
                     class:selected={i === selectedIndex}
+                    aria-pressed={i === selectedIndex}
                     onclick={() => handleChipClick(i)}
                 >
                     {ActorDisplayNames[i] || actor.name}
@@ -174,8 +178,9 @@
     }
 
     .actor-preview-overlay.error {
+        box-sizing: border-box;
         color: var(--color-error, #e74c3c);
-        font-size: 0.7em;
+        font-size: 13px;
         padding: 8px;
         text-align: center;
     }
@@ -198,7 +203,7 @@
     .actor-chip {
         flex-shrink: 0;
         padding: 3px 8px;
-        font-size: 0.7em;
+        font-size: 12px;
         font-family: inherit;
         border-radius: 10px;
         border: 1px solid var(--color-border-medium);

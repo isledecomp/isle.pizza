@@ -1,79 +1,27 @@
 <script>
-    import { showGoodbyePopup, goodbyeProgress } from '../stores.js';
+    import { showGoodbyePopup } from '../stores.js';
+    import Modal from './Modal.svelte';
+    import ExternalLinkIcon from './icons/ExternalLinkIcon.svelte';
 
-    let timeout = null;
-    let interval = null;
-
-    $: if ($showGoodbyePopup) {
-        startCountdown();
-    }
-
-    function startCountdown() {
-        const duration = 4000;
-        const startTime = performance.now();
-
-        function animate(currentTime) {
-            const elapsed = currentTime - startTime;
-            const progress = Math.min(elapsed / duration, 1);
-            goodbyeProgress.set(progress * 100);
-
-            if (progress < 1) {
-                interval = requestAnimationFrame(animate);
-            }
-        }
-
-        interval = requestAnimationFrame(animate);
-
-        timeout = setTimeout(() => {
-            window.location.href = 'https://legoisland.org';
-        }, duration);
-    }
-
-    function cancel() {
-        if (timeout) {
-            clearTimeout(timeout);
-            timeout = null;
-        }
-        if (interval) {
-            cancelAnimationFrame(interval);
-            interval = null;
-        }
-        goodbyeProgress.set(0);
+    function stay() {
         showGoodbyePopup.set(false);
     }
 </script>
 
 {#if $showGoodbyePopup}
-    <div id="goodbye-popup" class="notification-popup">
-        <div class="notification-popup-content">
-            <button class="update-dismiss-btn" aria-label="Cancel" onclick={cancel}>×</button>
-            <div class="update-speech-bubble">
-                <p class="update-message">See you later, Brickulator!</p>
-                <div class="goodbye-progress">
-                    <div class="goodbye-progress-bar" style="width: {$goodbyeProgress}%"></div>
-                </div>
-            </div>
+    <Modal title="Leave LEGO Island?" onClose={stay}>
+        <div id="goodbye-popup">
+            <img src="images/later.webp" alt="" width="88" height="110">
+            <h2>See you later, Brickulator!</h2>
+            <p>Want to leave the game menu and visit the LEGO Island Wiki at legoisland.org?</p>
+            <button class="modal-action primary" onclick={stay}>Stay here</button>
+            <a class="modal-action" href="https://legoisland.org">Visit the wiki <ExternalLinkIcon /></a>
         </div>
-        <img src="images/later.webp" alt="Goodbye" class="update-character" width="150" height="187">
-    </div>
+    </Modal>
 {/if}
 
 <style>
-/* Goodbye popup progress bar */
-.goodbye-progress {
-    width: 100%;
-    height: 4px;
-    background: var(--color-border-dark);
-    border-radius: 2px;
-    margin-top: 10px;
-    overflow: hidden;
-}
-
-.goodbye-progress-bar {
-    height: 100%;
-    width: 0%;
-    background: var(--color-primary);
-    border-radius: 2px;
-    transition: width 0.1s linear;
-}
+    #goodbye-popup { text-align: center; }
+    img { border-radius: 9px; margin-bottom: 12px; }
+    @media (max-height: 430px) { img { display: none; } }
 </style>
