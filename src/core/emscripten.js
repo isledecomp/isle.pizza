@@ -19,10 +19,8 @@ export function engineLoaded() {
 export async function launchGame(multiplayer = null) {
     if (get(startingGame) || get(gameRunning)) return;
     startingGame.set(true);
-    lockGameZoom();
     pauseInstallAudio();
-    const wrapper = document.getElementById('canvas-wrapper');
-    wrapper.style.display = 'grid';
+    showGameLoader();
     let timer;
     try {
         const timeout = new Promise((_, reject) => {
@@ -73,13 +71,7 @@ function useSessionConfig(config) {
 }
 
 function startGame(state) {
-    const mainContainer = document.getElementById('main-container');
     const canvas = document.getElementById('canvas');
-
-    mainContainer.style.display = 'none';
-
-    document.documentElement.style.overflow = 'hidden';
-    document.documentElement.style.overscrollBehavior = 'none';
 
     window.Module["disableOffscreenCanvases"] ||= state['3D Device ID'] === SOFTWARE_RENDERER;
 
@@ -88,10 +80,12 @@ function startGame(state) {
     gameRunning.set(true);
 }
 
-function lockGameZoom() {
-    // A zoomed launcher can leave the canvas cropped with no way to pinch
-    // back out. Lock only on Play. Exiting the game reloads the launcher.
-    document.querySelector('meta[name="viewport"]').content += ', maximum-scale=1, user-scalable=no';
+function showGameLoader() {
+    // The loader is visible while settings and the engine are still pending.
+    document.getElementById('main-container').style.display = 'none';
+    document.getElementById('canvas-wrapper').style.display = 'grid';
+    document.documentElement.style.overflow = 'hidden';
+    document.documentElement.style.overscrollBehavior = 'none';
     document.documentElement.style.touchAction = 'pan-y';
     const canvas = document.getElementById('canvas');
     fitGameViewport(canvas);
