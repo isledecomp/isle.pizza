@@ -3,6 +3,9 @@
 
     export const preloadImages = ['images/multi.webp'];
 
+    const BROWSER_GRACE_MS = 300;
+    const browserGraceStart = performance.now();
+
     // Check if we were reloaded after a room-full rejection
     if (sessionStorage.getItem('mp-rejected')) {
         sessionStorage.removeItem('mp-rejected');
@@ -12,6 +15,7 @@
 
 <script>
     import { onMount, onDestroy } from 'svelte';
+    import { flip } from 'svelte/animate';
     import BackButton from './BackButton.svelte';
     import OpfsDisabledBanner from './OpfsDisabledBanner.svelte';
     import MultiplayerDisabledBanner from './MultiplayerDisabledBanner.svelte';
@@ -54,6 +58,10 @@
     let visit = 0;
 
     let browserInitialized = false;
+    // Reserve the list space but avoid flashing quotes before a fast first response.
+    const graceLeft = BROWSER_GRACE_MS - (performance.now() - browserGraceStart);
+    let graceElapsed = graceLeft <= 0;
+    const graceTimer = !graceElapsed && setTimeout(() => { graceElapsed = true; }, graceLeft);
 
     onMount(async () => {
         const root = await getOpfsRoot();
@@ -74,7 +82,7 @@
 
     $: roomShareUrl = `${window.location.origin}/#r/${roomName}`;
     $: roomFull = roomInfo && roomInfo.players >= roomInfo.maxPlayers;
-    $: canJoin = roomInfo && !failed && !roomFull && !joining && !$opfsDisabled;
+    $: canJoin = hasRoom && !failed && !roomFull && !joining && !$opfsDisabled;
 
     // Each visit starts a fresh connection check. Late responses must not
     // update another room or redirect someone who already left the lobby.
@@ -89,9 +97,11 @@
     function resetPolling(room, active) {
         stopPolling();
         if (!active) return;
-        roomInfo = null;
-        // Keep the previous directory visible while refreshing. Each room
-        // still gets a fresh availability check before Run Game is enabled.
+        // Keep the last counts on return. A different island can use its
+        // public listing until the room-specific check finishes.
+        if (room && room !== roomInfo?.roomId) {
+            roomInfo = publicRooms.find(row => row.roomId === room);
+        }
         failed = false;
         creating = false;
         createError = false;
@@ -114,24 +124,25 @@
             if (current !== visit) return;
             if (room) {
                 if (!Number.isInteger(data.players) || !(data.maxPlayers > 0)) throw new Error('Invalid room');
-                roomInfo = data;
+                roomInfo = { ...data, roomId: room };
             } else {
                 if (!Array.isArray(data.rooms)) throw new Error('Invalid room listing');
                 publicRooms = data.rooms;
+                if (roomInfo) roomInfo = publicRooms.find(row => row.roomId === roomInfo.roomId) ?? roomInfo;
             }
             failed = false;
         } catch {
             if (current !== visit) return;
             failed = true;
-            roomInfo = null;
-            publicRooms = [];
+            if (room) roomInfo = null;
+            else publicRooms = [];
         } finally {
             clearTimeout(timeout);
             if (current === visit) {
                 if (!room) browserInitialized = true;
                 checking = false;
                 multiplayerDisabled.set(failed);
-                pollTimer = setTimeout(() => checkRelay(room), failed ? 10000 : room ? 5000 : 3000);
+                if (!failed) pollTimer = setTimeout(() => checkRelay(room), room ? 5000 : 3000);
             }
         }
     }
@@ -172,7 +183,10 @@
         }
     }
 
-    onDestroy(stopPolling);
+    onDestroy(() => {
+        stopPolling();
+        clearTimeout(graceTimer);
+    });
 </script>
 
 <div id="multiplayer-page" class="page-content">
@@ -219,7 +233,7 @@
                         </div>
 
                         {#if createError}
-                            <p class="mp-full-msg mp-error" role="alert">Couldn’t create your island. Try again.</p>
+                            <p class="mp-full-msg mp-error" role="alert">We couldn’t create your island. Give it another try in a moment.</p>
                         {/if}
                         <div class="mp-browser-section">
                             <div class="mp-browser-header">
@@ -238,9 +252,9 @@
                                     <span class="mp-browser-count">{publicRooms.length >= BROWSER_ROWS ? `${BROWSER_ROWS}+` : publicRooms.length} available</span>
                                 {/if}
                             </div>
-                            <div class="mp-browser-list" aria-busy={!browserInitialized}>
+                            <div class="mp-browser-list" class:mp-browser-hidden={!browserInitialized && !graceElapsed} aria-busy={!browserInitialized}>
                                 {#each browserRows as row (row.id)}
-                                    <button class="mp-browser-room" class:mp-browser-placeholder={row.placeholder} disabled={row.placeholder} aria-hidden={row.placeholder} onclick={() => !row.placeholder && navigateToRoom(row.roomId)}>
+                                    <button class="mp-browser-room" class:mp-browser-placeholder={row.placeholder} disabled={row.placeholder} aria-hidden={row.placeholder} animate:flip={{ duration: 250 }} onclick={() => !row.placeholder && navigateToRoom(row.roomId)}>
                                         {#if row.placeholder}
                                             <span class="mp-placeholder-text">{row.message}</span>
                                         {:else}
@@ -321,7 +335,7 @@
                             <span class="mp-room-sep">&middot;</span>
                             <span class="mp-room-players">
                                 {#if !roomInfo}
-                                    {failed ? '—' : '...'}
+                                    {failed ? '?' : '...'}
                                 {:else}
                                     <span class="mp-player-bar-wrap">
                                         <span class="mp-player-bar" style="width: {roomInfo.maxPlayers > 0 ? (roomInfo.players / roomInfo.maxPlayers * 100) : 0}%"></span>
@@ -639,6 +653,19 @@
     .mp-browser-list {
         scrollbar-width: thin;
         scrollbar-color: var(--color-border-medium) transparent;
+    }
+
+    .mp-browser-hidden {
+        visibility: hidden;
+    }
+
+    .mp-browser-room:not(.mp-browser-placeholder) {
+        animation: mp-room-enter 0.25s ease both;
+    }
+
+    @keyframes mp-room-enter {
+        from { opacity: 0; transform: translateY(-4px); }
+        to { opacity: 1; transform: translateY(0); }
     }
 
     .mp-browser-list::-webkit-scrollbar {

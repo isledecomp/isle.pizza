@@ -97,8 +97,6 @@
         if (joining && el && event.detail) {
             el.scrollTo({ top: 0, behavior: 'smooth' });
         }
-        // Only return control to the game after a pointer selection.
-        if (event.detail) document.getElementById('canvas')?.focus();
     }
 </script>
 

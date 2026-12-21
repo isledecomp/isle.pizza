@@ -38,7 +38,7 @@
     let sizeObserver;
     let tickRaf = null;
     let loadGeneration = 0; // guard against stale async callbacks
-    let seeking = false;
+    let seekPointerId = null;
     let wasPlayingBeforeSeek = false;
     let audioBlocked = false;
 
@@ -54,7 +54,7 @@
 
     function cleanup() {
         loadGeneration++;
-        seeking = false;
+        seekPointerId = null;
         sizeObserver?.disconnect();
         sizeObserver = null;
         if (tickRaf) { cancelAnimationFrame(tickRaf); tickRaf = null; }
@@ -78,22 +78,39 @@
     }
 
     const invalid = {
-        title: 'This replay link is incomplete',
-        message: 'Ask the player to share the full link again.'
+        title: 'Part of this memory link is missing',
+        message: 'Ask the player who shared it to send you the whole link.'
     };
     const unavailable = {
-        title: 'This memory isn’t available',
-        message: 'Check the link or ask for a new one.'
+        title: 'We couldn’t find this memory',
+        message: 'It may have been deleted. You can still explore Nick Brick’s Memories or make new ones with friends!'
     };
     const offline = {
-        title: 'Couldn’t load this replay',
-        message: 'Check your connection and try again.',
+        title: 'We couldn’t load this memory',
+        message: 'Give it another try in a moment. If the island still won’t load, check your connection.',
+        retry: true
+    };
+    const webgl = {
+        title: 'We couldn’t start the 3D player',
+        message: 'You’ll need WebGL to watch this memory. Try turning on graphics acceleration or opening the link in another browser.',
+        retry: true
+    };
+    const playback = {
+        title: 'We couldn’t play this scene',
+        message: 'Give it another try. If this scene still won’t play, you can pick another one from Nick Brick’s Memories.',
         retry: true
     };
 
+    function showError(problem) {
+        cleanup();
+        error = problem;
+        loading = false;
+    }
+
     async function loadScene(eventId, data) {
         cleanup();
-        const gen = ++loadGeneration;
+        const gen = loadGeneration;
+        let failure = offline;
         loading = true;
         error = null;
         animIndex = null;
@@ -110,9 +127,7 @@
                 const d = data;
                 const rawParts = d.participants ?? d.p ?? [];
                 if (!Array.isArray(rawParts) || rawParts.some(p => !p || typeof (p.n ?? p.displayName) !== 'string' || !Number.isInteger(p.c ?? p.charIndex))) {
-                    error = invalid;
-                    loading = false;
-                    return;
+                    return showError(invalid);
                 }
                 record = {
                     animIndex: d.animIndex ?? d.a,
@@ -131,9 +146,7 @@
                     const res = await fetch(`${API_URL}/api/memory/${encodeURIComponent(eventId)}`);
                     if (gen !== loadGeneration) return;
                     if (!res.ok) {
-                        error = res.status === 404 ? unavailable : res.status === 400 ? invalid : offline;
-                        loading = false;
-                        return;
+                        return showError(res.status === 404 ? unavailable : res.status === 400 ? invalid : offline);
                     }
                     const result = await res.json();
                     if (gen !== loadGeneration) return;
@@ -142,11 +155,7 @@
                 }
             }
 
-            if (!Number.isInteger(record?.animIndex)) {
-                error = invalid;
-                loading = false;
-                return;
-            }
+            if (!Number.isInteger(record?.animIndex)) return showError(invalid);
 
             animIndex = record.animIndex;
             participants = record.participants || [];
@@ -158,11 +167,7 @@
             // Step 2: Derive world slot and objectId
             const { worldSlot } = decodeAnimIndex(animIndex);
             const objectId = AnimationObjectIds[animIndex];
-            if (objectId == null) {
-                error = invalid;
-                loading = false;
-                return;
-            }
+            if (objectId == null) return showError(invalid);
 
             // Step 3: Load SI and WDB in parallel
             const [siReader, wdbData] = await Promise.all([
@@ -174,19 +179,12 @@
             // Step 4: Read the composite object from SI
             const siObject = await siReader.readObjectWithData(objectId);
             if (gen !== loadGeneration) return;
-            if (!siObject) {
-                error = offline;
-                loading = false;
-                return;
-            }
+            if (!siObject) return showError(playback);
 
             // Step 5: Parse into SceneAnimData
+            failure = playback;
             const sceneData = parseComposite(siObject);
-            if (!sceneData) {
-                error = offline;
-                loading = false;
-                return;
-            }
+            if (!sceneData) return showError(playback);
 
             duration = sceneData.duration;
 
@@ -198,14 +196,21 @@
             if (gen !== loadGeneration || !canvasEl) return;
 
             // Step 7: Initialize renderer
+            failure = webgl;
             renderer = new ScenePlayerRenderer(canvasEl);
+            failure = playback;
             renderer.loadScene(sceneData, participants, wdbData);
             sizeObserver = new ResizeObserver(([entry]) => {
                 if (gen !== loadGeneration || !renderer) return;
                 const { width, height } = entry.contentRect;
                 if (width < 1 || height < 1) return;
-                renderer.resize(Math.round(width), Math.round(height));
-                renderer.glRenderer.render({ scene: renderer.scene, camera: renderer.camera });
+                try {
+                    renderer.resize(Math.round(width), Math.round(height));
+                    renderer.glRenderer.render({ scene: renderer.scene, camera: renderer.camera });
+                } catch (e) {
+                    console.error('[ScenePlayer] Resize failed:', e);
+                    showError(playback);
+                }
             });
             sizeObserver.observe(canvasEl.parentElement);
 
@@ -242,26 +247,30 @@
 
         } catch (e) {
             console.error('[ScenePlayer] Load failed:', e);
-            if (gen === loadGeneration) {
-                error = renderer ? {
-                    title: 'Couldn’t display the scene',
-                    message: 'Check that this browser supports WebGL and try again.',
-                    retry: true
-                } : offline;
-                loading = false;
-            }
+            if (gen === loadGeneration) showError(failure);
         }
     }
 
     async function doPlay() {
         if (!renderer) return;
-        playing = true;
-        elapsed = 0;
-        renderer.resetPlayback();
-        renderer.play();
         const gen = loadGeneration;
-        await audioPlayer?.resume();
-        if (gen === loadGeneration) startTick();
+        try {
+            if (renderer.finished) {
+                renderer.resetPlayback();
+                elapsed = 0;
+                audioPlayer?.stop();
+                phonemePlayer?.stop();
+            }
+            playing = true;
+            renderer.play();
+            await audioPlayer?.resume();
+            if (gen === loadGeneration && playing) startTick();
+        } catch (e) {
+            // The user may have left the scene while its audio was resuming.
+            if (gen !== loadGeneration) return;
+            console.error('[ScenePlayer] Playback failed:', e);
+            showError(playback);
+        }
     }
 
     function handleOverlayClick() {
@@ -277,17 +286,7 @@
             renderer.pause();
             audioPlayer?.pause();
         } else {
-            // If finished, restart from beginning
-            if (renderer.finished) {
-                renderer.resetPlayback();
-                elapsed = 0;
-                audioPlayer?.stop();
-                phonemePlayer?.stop();
-            }
-            playing = true;
-            renderer.play();
-            audioPlayer?.resume();
-            startTick();
+            doPlay();
         }
     }
 
@@ -314,24 +313,34 @@
         tickRaf = requestAnimationFrame(tick);
     }
 
-    function beginSeek() {
-        if (!renderer || !ready || seeking) return;
-        seeking = true;
+    function beginSeek(event) {
+        if (!renderer || !ready || seekPointerId !== null || event.button !== 0) return;
+        event.preventDefault();
+        seekPointerId = event.pointerId;
+        event.currentTarget.setPointerCapture(seekPointerId);
         wasPlayingBeforeSeek = playing;
         if (playing) togglePlay();
+        seekAtPointer(event);
     }
 
-    function seek(event) {
+    function seekAtPointer(event) {
+        if (event.pointerId !== seekPointerId) return;
+        const { left, width } = event.currentTarget.getBoundingClientRect();
+        if (width > 0) seek(Math.max(0, Math.min(1, (event.clientX - left) / width)) * duration);
+    }
+
+    function seek(time) {
         if (!renderer || !ready) return;
-        elapsed = event.currentTarget.valueAsNumber;
+        elapsed = time;
         renderer.seek(elapsed);
         phonemePlayer?.seek(elapsed);
-        if (!seeking) audioPlayer?.seek(elapsed);
+        if (seekPointerId === null) audioPlayer?.seek(elapsed);
     }
 
-    function endSeek() {
-        if (!seeking) return;
-        seeking = false;
+    function endSeek(event) {
+        if (event.pointerId !== seekPointerId) return;
+        if (event.type === 'pointerup') seekAtPointer(event);
+        seekPointerId = null;
         audioPlayer?.seek(elapsed);
         if (wasPlayingBeforeSeek && !renderer.finished) togglePlay();
     }
@@ -354,7 +363,7 @@
             c => c.eventId === $scenePlayerEventId && c.synced
         ));
 
-    $: shareUrl = animIndex != null
+    $: shareUrl = animIndex != null && !error
         ? (serverAvailable && $scenePlayerEventId
             ? `${window.location.origin}/memory/${$scenePlayerEventId}`
             : `${window.location.origin}/scene/${encodeSceneData(animIndex, participants, sceneLanguage, sceneTimestamp)}`)
@@ -379,8 +388,6 @@
         setPageMeta(shareUrl ? pageTitle(title) : __HOME_TITLE__, shareUrl || window.location.origin + window.location.pathname);
     }
 </script>
-
-<svelte:window onpointerup={endSeek} onpointercancel={endSeek} />
 
 <div class="page-content">
     <BackButton />
@@ -416,7 +423,7 @@
                 {#if error.retry}
                     <button class="retry" onclick={() => loadScene($scenePlayerEventId, $scenePlayerData)}>Retry</button>
                 {/if}
-                <a href="/memories" class="scene-error-back">Browse memories</a>
+                <a href="/#memories" class="scene-error-back">Back to Nick Brick’s Memories</a>
             </div>
         {:else if $currentPage === 'scene-player'}
             <canvas bind:this={canvasEl} class="scene-canvas" class:dimmed={loading || audioBlocked}></canvas>
@@ -442,11 +449,13 @@
             {/if}
         </button>
 
-        <div class="progress-track" class:seeking>
+        <div class="progress-track" class:seeking={seekPointerId !== null}>
             <div class="progress-fill" style="width: {duration > 0 ? Math.min(elapsed / duration * 100, 100) : 0}%"></div>
             <input class="progress-bar" type="range" aria-label="Seek" aria-valuetext={formatTime(elapsed)}
                 min="0" max={duration} step="any" value={elapsed}
-                onpointerdown={beginSeek} oninput={seek} onchange={endSeek} onblur={endSeek} />
+                onpointerdown={beginSeek} onpointermove={seekAtPointer} onpointerup={endSeek}
+                onpointercancel={endSeek} onlostpointercapture={endSeek}
+                oninput={event => seek(event.currentTarget.valueAsNumber)} />
         </div>
 
         <span class="time-display">{formatTime(elapsed)} / {formatTime(duration)}</span>
@@ -676,7 +685,7 @@
         touch-action: none;
     }
 
-    /* Keep the compact blue track while using the browser's keyboard and touch controls. */
+    /* Use the native range for keyboard access and the whole track for taps. */
     input.progress-bar {
         position: absolute;
         inset: 0;
@@ -686,9 +695,6 @@
         opacity: 0;
         touch-action: none;
     }
-
-    input.progress-bar::-webkit-slider-thumb { width: 1px; border: 0; }
-    input.progress-bar::-moz-range-thumb { width: 1px; border: 0; }
 
     .progress-track:has(:focus-visible) {
         outline: 2px solid var(--color-primary);

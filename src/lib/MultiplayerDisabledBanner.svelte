@@ -4,7 +4,7 @@
 </script>
 
 <div class="error-box" role="status">
-    <span>Can’t reach multiplayer. We’ll keep trying while you’re here.</span>
+    <span>We can’t reach the island right now. Give it another try in a moment.</span>
     <button class="preset-btn" onclick={retry} disabled={checking}>{checking ? 'Checking…' : 'Retry'}</button>
 </div>
 

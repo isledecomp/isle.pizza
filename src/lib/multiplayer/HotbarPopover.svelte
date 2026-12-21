@@ -15,13 +15,14 @@
                 panel.style.maxHeight = `${Math.max(0, availableHeight)}px`;
             } })
         ];
-        return autoUpdate(triggerEl, panel, async () => {
+        const stop = autoUpdate(triggerEl, panel, async () => {
             const { x, y } = await computePosition(triggerEl, panel, {
                 placement: align === 'center' ? 'top' : `top-${align}`,
                 middleware
             });
             Object.assign(panel.style, { top: `${y}px`, left: `${x}px`, visibility: 'visible' });
         });
+        return { destroy: stop };
     }
 
     function handleKeydown(e) {

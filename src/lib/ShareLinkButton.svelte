@@ -1,6 +1,7 @@
 <script>
     import { onDestroy } from 'svelte';
-    import Modal from './Modal.svelte';
+    import CopyLinkModal from './CopyLinkModal.svelte';
+    import { shareLink } from './shareLink.js';
 
     export let url;
     export let shareText = '';
@@ -17,23 +18,10 @@
     }
 
     async function handleShare() {
-        if (navigator.share && matchMedia('(pointer: coarse)').matches) {
-            try {
-                const data = { url };
-                if (shareText) data.text = shareText;
-                await navigator.share(data);
-                showFeedback('Shared!');
-                return;
-            } catch (error) {
-                if (error.name === 'AbortError') return;
-            }
-        }
-        try {
-            await navigator.clipboard.writeText(url);
-            showFeedback('Copied!');
-        } catch {
-            manualCopy = true;
-        }
+        const result = await shareLink(url, shareText);
+        if (result === 'shared') showFeedback('Shared!');
+        if (result === 'copied') showFeedback('Copied!');
+        if (result === 'manual') manualCopy = true;
     }
 
     onDestroy(() => clearTimeout(feedbackTimeout));
@@ -63,16 +51,10 @@
 </button>
 
 {#if manualCopy}
-    <Modal title="Copy link" onClose={() => manualCopy = false}>
-        <h2>Copy link</h2>
-        <p>Automatic copying is unavailable. Select the link and copy it to share.</p>
-        <input type="text" readonly value={url} aria-label="Link to share" onfocus={event => event.target.select()} />
-        <button class="modal-action" onclick={() => manualCopy = false}>Done</button>
-    </Modal>
+    <CopyLinkModal {url} onClose={() => manualCopy = false} />
 {/if}
 
 <style>
-    input { box-sizing: border-box; width: 100%; margin-bottom: 14px; padding: 8px; font-size: 16px; }
     .share-link-btn {
         position: relative;
         display: inline-flex;
