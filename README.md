@@ -50,6 +50,12 @@ A custom web frontend for the Emscripten port of [isle-portable](https://github.
 
 7. Open the URL shown in the terminal (usually `http://localhost:5173`).
 
+## Installing with docker
+
+See https://github.com/isledecomp/isle-portable/wiki/Installation for a basic
+installation, or [docs/docker_guide.md](docs/docker_guide.md) for a more
+comprehensive guide.
+
 ## Architecture
 
 The project consists of three components:
