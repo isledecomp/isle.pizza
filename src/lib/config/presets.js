@@ -60,7 +60,7 @@ export function presets(assets) {
                 'Lighting Model': '1',
                 'Render Style': '0',
                 'System Cursors': true,
-                'Texture Loader': true,
+                'Texture Loader': available('textures'),
                 'HD Music': available('hdmusic.si'),
                 'Widescreen Backgrounds': available('widescreen.si')
             }, 'eo')

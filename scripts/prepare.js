@@ -458,6 +458,9 @@ async function main() {
     await fs.writeFile(LANGUAGES_FILE, JSON.stringify({ base: language, available }) + '\n');
 
     const availableExtras = optionalFiles.extra.map(({ filename }) => filename);
+    if (optionalFiles.textures.length > 0) {
+      availableExtras.push('textures');
+    }
     await fs.writeFile(EXTRAS_FILE, JSON.stringify(availableExtras) + '\n');
 
     const totalCreated = result.created.length + optionalCreated.length + languageCreated.length;

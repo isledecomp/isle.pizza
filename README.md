@@ -35,6 +35,8 @@ A custom web frontend for the Emscripten port of [isle-portable](https://github.
 
    The Version setting on the Configure page offers the versions of the game you have files for. The script works out which version your game files are (pass `-l <code>` if it can't tell). To add another version, put its files in `localized/<code>` inside your game files path and run this step again. Codes: `da` Danish, `el` English (1.0), `en` English (1.1), `fr` French, `de` German, `it` Italian, `jp` Japanese, `ko` Korean, `pt` Portuguese, `ru` Russian, `es` Spanish. Only the `.SI` files under `Scripts` differ between versions, and any of them you leave out come from your main game files. For the HD Audio extra, download `isle-hdaudio.zip` from the same release and extract it into `localized/eo`.
 
+   HD Textures are available on https://github.com/isledecomp/isle-portable/wiki/Texture-Pack-Support. Download the HD texture pack and extract it into your game files path. This should extract into a folder named `textures/`. Once this is extracted, run the `npm run prepare:assets` step again.
+
 5. Generate the save editor asset bundle (requires game assets from step 4):
    ```bash
    npm run generate:save-editor-assets

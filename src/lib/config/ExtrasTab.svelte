@@ -13,7 +13,7 @@
     export let handleUninstall;
 
     const options = [
-        { id: 'check-hd-textures', name: 'Texture Loader', label: 'HD Textures', help: 'Use higher resolution textures on the island.' },
+        { id: 'check-hd-textures', name: 'Texture Loader', label: 'HD Textures', file: 'textures', help: 'Use higher resolution textures on the island.' },
         { id: 'check-hd-music', name: 'HD Music', file: 'hdmusic.si', help: 'Play a higher quality version of the soundtrack.' },
         { id: 'check-hd-audio', name: 'HD Audio', help: 'Use restored voices and sound effects. This switches the game to English (1.1).' },
         { id: 'check-widescreen-bgs', name: 'Widescreen Backgrounds', label: 'Widescreen Art', file: 'widescreen.si', help: 'Extend background art to fill a wide screen.' },
