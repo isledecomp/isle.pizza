@@ -19,13 +19,13 @@
                     <div class="form-group-label">
                         <label for="touch-type-select">Touch Control Scheme</label>
                         <SettingHelp id="touch-type-select" label="touch controls"
-                            text="Slide to move and turn with the virtual gamepad. With arrow keys, tap the top to move forward or the bottom to turn or reverse. The virtual mouse lets you steer the pointer." />
+                            text="Slide to move and turn with the virtual gamepad, which we recommend. With arrow keys, tap the top to move forward or the bottom to turn or reverse. The virtual mouse lets you steer the pointer." />
                     </div>
                     <div class="select-wrapper">
                         <select id="touch-type-select" name="Touch Scheme" disabled={opfsDisabled} bind:value={$settings['Touch Scheme']}>
                             <option value="0">Virtual Mouse</option>
                             <option value="1">Virtual Arrow Keys</option>
-                            <option value="2">Virtual Gamepad (Recommended)</option>
+                            <option value="2">Virtual Gamepad</option>
                         </select>
                     </div>
                 </div>
