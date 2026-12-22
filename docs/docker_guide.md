@@ -73,6 +73,10 @@ misconfigured, both of which are covered in more detail in the troubleshooting.
 
 ## Adding extra features
 
+The steps below add files to your `${ASSETS_PATH}`. A mounted ISO is read-only, so
+if that's what you're using, copy its contents to a regular folder first and point
+`${ASSETS_PATH}` at that folder instead.
+
 ### HD Textures
 
 The [isle-portable] project offers HD textures to enhance the gameplay
@@ -199,8 +203,6 @@ services:
     build:
       context: ./isle-portable
       dockerfile: docker/relay/Dockerfile
-    volumes:
-      - /etc/ssl/certs:/etc/ssl/certs:ro
     ports:
       - "8787:8787"
 
@@ -339,14 +341,14 @@ progress across multiple devices), then you can enable Discord Authentication.
 The first step here is to set up a new app in Discord:
 
 1. Discord Developer Portal https://discord.com/developers/applications:
-    a. Click New Application (give it a name like "LEGO Island").
-    b. Go to OAuth2 in the left sidebar.
-    c. Copy Client ID. **Remember this for later**, we will use it as
+    1. Click New Application (give it a name like "LEGO Island").
+    2. Go to OAuth2 in the left sidebar.
+    3. Copy Client ID. **Remember this for later**, we will use it as
        `DISCORD_CLIENT_ID` in our docker setup.
-    d. Click **Reset Secret** to generate and copy Client Secret. **Remember
+    4. Click **Reset Secret** to generate and copy Client Secret. **Remember
        this for later**, we will use it as `DISCORD_CLIENT_SECRET` in our docker
        setup.
-    e. Under OAuth2 \> Redirects \> add
+    5. Under OAuth2 \> Redirects \> add
        https://my.server.domain:8790/api/auth/callback/discord. **Important:**
        this must match the API server's URL, not the URL that you use to play
        the game in your browser. Make sure the port number is correct!
@@ -415,9 +417,8 @@ This is fixed by adding `__VITE_ADDITIONAL_SERVER_ALLOWED_HOSTS` to your main
 `app` docker container. Make sure you configure this to match your custom
 domain. For example, if you are serving this on `my.server.domain` then you can
 configure this variable to be `my.server.domain` or `.server.domain` (which is a
-wildcard). Remember that the wildcard only matches 1 level deep. So if you are
-hosting this on `my.very.cool.domain`, then you need to configure this to be
-`.very.cool.domain`, not `.cool.domain` or `.domain`.
+wildcard). The wildcard matches `server.domain` itself and every subdomain under
+it, no matter how many levels deep.
 
 Also be aware that this only accepts a single value, not a list of domains.
 
