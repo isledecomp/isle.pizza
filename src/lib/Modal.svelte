@@ -95,6 +95,7 @@
         text-decoration: none;
     }
     dialog :global(.primary) { background: var(--color-primary); border-color: transparent; color: #111; }
+    dialog :global(.danger) { background: #ad3232; border-color: #dd5454; color: #fff; }
     dialog :global(.modal-action:disabled) { opacity: 0.55; cursor: default; }
     dialog :global(.modal-action:hover:not(:disabled)) { border-color: var(--color-primary); filter: brightness(1.12); }
     dialog :global(.modal-action + .modal-action) { margin-top: 10px; }

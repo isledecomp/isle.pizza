@@ -10,13 +10,15 @@ interface ConfigRow {
 	ini_text: string;
 }
 
-const VALID_SAVE_FILES = new Set([
+const SLOT_FILES = [
 	"G0.GS", "G1.GS", "G2.GS", "G3.GS", "G4.GS",
 	"G5.GS", "G6.GS", "G7.GS", "G8.GS",
-	"Players.gsi", "History.gsi",
-]);
+];
+const PLAYERS_FILE = "Players.gsi";
+const VALID_SAVE_FILES = new Set([...SLOT_FILES, PLAYERS_FILE, "History.gsi"]);
 
 const MAX_SAVE_SIZE = 100 * 1024; // 100 KB per file
+const DELETE_SAVE = "DELETE FROM user_saves WHERE user_id = ? AND filename = ?";
 
 function base64ToArrayBuffer(base64: string): ArrayBuffer {
 	const binary = atob(base64);
@@ -50,6 +52,16 @@ function decodeSave(data: string): ArrayBuffer | null {
 	}
 }
 
+// A slot can go only once the account's player list no longer covers it, so a
+// mistaken request never removes a save that is still in use.
+function removableSlots(deleted: unknown, players?: ArrayBuffer): string[] {
+	if (!Array.isArray(deleted) || !players) return [];
+	const bytes = new Uint8Array(players);
+	if (bytes.length < 2) return [];
+	const playerCount = bytes[0] | (bytes[1] << 8);
+	return SLOT_FILES.slice(playerCount).filter((filename) => deleted.includes(filename));
+}
+
 async function upsertConfig(db: D1Database, userId: string, config: string) {
 	await db
 		.prepare("INSERT OR REPLACE INTO user_config (user_id, ini_text) VALUES (?, ?)")
@@ -80,6 +92,7 @@ cloud.post("/saves/sync", async (c) => {
 			data: string | null;
 			hash: string | null;
 		}>;
+		deleted?: string[];
 	}>();
 
 	if (!Array.isArray(body.files)) {
@@ -91,10 +104,20 @@ cloud.post("/saves/sync", async (c) => {
 	).bind(session.user.id).all<SaveRow>();
 
 	const serverFiles = new Map(existing.results.map((r) => [r.filename, r.data]));
-	const upserts: D1PreparedStatement[] = [];
+	const writes: D1PreparedStatement[] = [];
 	const stmt = c.env.DB.prepare(
 		"INSERT OR REPLACE INTO user_saves (user_id, filename, data) VALUES (?, ?, ?)"
 	);
+
+	const uploadedPlayers = body.files.find((f) => f.filename === PLAYERS_FILE)?.data;
+	const deleted = removableSlots(
+		body.deleted,
+		(uploadedPlayers && decodeSave(uploadedPlayers)) || serverFiles.get(PLAYERS_FILE)
+	);
+	for (const filename of deleted) {
+		writes.push(c.env.DB.prepare(DELETE_SAVE).bind(session.user.id, filename));
+		serverFiles.delete(filename);
+	}
 
 	const responseFiles = [];
 	const clientFilenames = new Set<string>();
@@ -108,7 +131,7 @@ cloud.post("/saves/sync", async (c) => {
 			// Client has dirty data — accept it
 			const buffer = decodeSave(data);
 			if (buffer) {
-				upserts.push(stmt.bind(session.user.id, filename, buffer));
+				writes.push(stmt.bind(session.user.id, filename, buffer));
 				responseFiles.push(confirmEntry(filename, await computeHash(buffer)));
 			}
 		} else if (serverData) {
@@ -127,8 +150,8 @@ cloud.post("/saves/sync", async (c) => {
 		}
 	}
 
-	if (upserts.length > 0) await c.env.DB.batch(upserts);
-	return c.json({ files: responseFiles });
+	if (writes.length > 0) await c.env.DB.batch(writes);
+	return c.json({ files: responseFiles, deleted });
 });
 
 // Incremental save upload (debounced during gameplay)
@@ -137,6 +160,7 @@ cloud.post("/saves", async (c) => {
 
 	const body = await c.req.json<{
 		saves: Array<{ filename: string; data: string }>;
+		deleted?: string[];
 	}>();
 
 	if (!Array.isArray(body.saves) || body.saves.length === 0) {
@@ -146,6 +170,7 @@ cloud.post("/saves", async (c) => {
 
 	const batch: D1PreparedStatement[] = [];
 	const hashes: Array<{ filename: string; hash: string }> = [];
+	let players: ArrayBuffer | undefined;
 	const stmt = c.env.DB.prepare(
 		"INSERT OR REPLACE INTO user_saves (user_id, filename, data) VALUES (?, ?, ?)"
 	);
@@ -155,15 +180,21 @@ cloud.post("/saves", async (c) => {
 		if (typeof save.data !== "string") continue;
 		const buffer = decodeSave(save.data);
 		if (!buffer) continue;
+		if (save.filename === PLAYERS_FILE) players = buffer;
 		batch.push(stmt.bind(session.user.id, save.filename, buffer));
 		hashes.push({ filename: save.filename, hash: await computeHash(buffer) });
+	}
+
+	const deleted = removableSlots(body.deleted, players);
+	for (const filename of deleted) {
+		batch.push(c.env.DB.prepare(DELETE_SAVE).bind(session.user.id, filename));
 	}
 
 	if (batch.length > 0) {
 		await c.env.DB.batch(batch);
 	}
 
-	return c.json({ ok: true, hashes });
+	return c.json({ ok: true, hashes, deleted });
 });
 
 // Sync config on login

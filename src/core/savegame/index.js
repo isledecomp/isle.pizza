@@ -14,9 +14,13 @@ export * from './constants.js';
 export * from './colorUtils.js';
 
 // Import dependencies
-import { readBinaryFile, writeBinaryFile, fileExists, listFiles } from '../opfs.js';
-import { parseSaveGame, parsePlayers, createSerializer, createPlayersSerializer } from '../formats/index.js';
-import { getSaveFileName, PLAYERS_FILE, Actor, ActorNames } from './constants.js';
+import {
+    readBinaryFile, writeBinaryFile, writeBinaryFiles, readStoredFile, getOpfsRoot, fileExists, listFiles
+} from '../opfs.js';
+import {
+    parseSaveGame, parsePlayers, createSerializer, createPlayersSerializer, removePlayerScores
+} from '../formats/index.js';
+import { getSaveFileName, PLAYERS_FILE, HISTORY_FILE, SAVES_LOCK, Actor, ActorNames } from './constants.js';
 
 /**
  * @typedef {Object} SaveSlot
@@ -379,4 +383,44 @@ export async function updatePlayerName(playerIndex, newName) {
     }
 
     return success;
+}
+
+/**
+ * Delete a player along with their save file and high scores
+ * @param {SaveSlot} slot - Slot to delete
+ * @returns {Promise<boolean>} - True if successful
+ */
+export async function deleteSaveSlot({ slotNumber, header }) {
+    // A cloud restore replaces the same files. Never let the two interleave.
+    return navigator.locks.request(SAVES_LOCK, async () => {
+        const root = await getOpfsRoot();
+        const read = async (filename) => (await readStoredFile(root, filename))?.arrayBuffer() ?? null;
+        const players = parsePlayers(await read(PLAYERS_FILE));
+        const history = await read(HISTORY_FILE);
+        const files = [];
+
+        // The game matches names to save files by position, so every later
+        // save moves down one slot.
+        for (let i = slotNumber; i < players.count; i++) {
+            files.push({
+                filename: getSaveFileName(i),
+                data: i + 1 < players.count ? await read(getSaveFileName(i + 1)) : null
+            });
+        }
+
+        const serializer = createPlayersSerializer(players);
+        serializer.remove(slotNumber);
+        files.push({ filename: PLAYERS_FILE, data: serializer.serialize() });
+        if (history) files.push({ filename: HISTORY_FILE, data: removePlayerScores(history, header.playerId) });
+
+        const success = await writeBinaryFiles(files);
+        clearPlayersCache();
+        if (success) {
+            window.dispatchEvent(new CustomEvent('opfs-save-file-deleted', {
+                detail: { filename: getSaveFileName(players.count) }
+            }));
+            window.dispatchEvent(new CustomEvent('opfs-save-state-changed'));
+        }
+        return success;
+    });
 }

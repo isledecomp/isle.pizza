@@ -181,6 +181,9 @@ export const LetterIndex = {
 export const PLAYERS_FILE = 'Players.gsi';
 export const HISTORY_FILE = 'History.gsi';
 
+// Web Lock held while replacing several save files that belong together
+export const SAVES_LOCK = 'isle-saves';
+
 /**
  * Get save slot filename
  * @param {number} slot - Slot number 0-9

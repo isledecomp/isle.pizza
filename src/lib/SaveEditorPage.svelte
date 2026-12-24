@@ -16,10 +16,13 @@
     import PlayerEditor from './save-editor/PlayerEditor.svelte';
     import CharacterPortrait from './save-editor/CharacterPortrait.svelte';
     import PreviewPanel from './save-editor/PreviewPanel.svelte';
+    import Modal from './Modal.svelte';
     import { saveEditorState, currentPage, opfsDisabled, savesVersion } from '../stores.js';
     import { getOpfsRoot } from '../core/opfs.js';
+    import { authSession } from '../core/auth.js';
+    import { showToast } from '../core/toast.js';
     import {
-        clearPlayersCache, listSaveSlots, loadSaveSlot, updateSaveSlot, updatePlayerName
+        clearPlayersCache, deleteSaveSlot, listSaveSlots, loadSaveSlot, updateSaveSlot, updatePlayerName
     } from '../core/savegame/index.js';
     import { ActorNames } from '../core/savegame/constants.js';
     import { launchGame } from '../core/emscripten.js';
@@ -42,6 +45,8 @@
     let loadError = '';
     let saveError = '';
     let saving = false;
+    let deleting = false;
+    let deleteError = '';
     const pendingChanges = [];
     let loadId = 0;
     let editor;
@@ -95,15 +100,11 @@
                 if (!refreshed?.playerName || refreshed.header.playerId !== currentSlot.header.playerId ||
                     refreshed.playerName !== currentSlot.playerName) {
                     selectedSlot = null;
+                    deleting = false;
                 }
                 saveError ||= 'Your saves changed elsewhere. We loaded the latest copies.';
             }
-            slots = fresh;
-            const available = slots.filter(s => s.exists && s.playerName);
-            if (available.length === 1) {
-                selectedSlot = available[0].slotNumber;
-                choosing = false;
-            }
+            showSlots(fresh);
         } catch (error) {
             if (id !== loadId) return;
             console.error('Failed to read saves', error);
@@ -121,6 +122,15 @@
                     refreshFocus = null;
                 }
             }
+        }
+    }
+
+    function showSlots(fresh) {
+        slots = fresh;
+        const available = slots.filter(s => s.exists && s.playerName);
+        if (available.length === 1) {
+            selectedSlot = available[0].slotNumber;
+            choosing = false;
         }
     }
 
@@ -186,6 +196,43 @@
             reloadPending = true;
         } finally {
             pendingChanges.length = 0;
+            saving = false;
+            if (reloadPending) {
+                reloadPending = false;
+                loadSlots();
+            }
+        }
+    }
+
+    function cancelDelete() {
+        deleting = false;
+        deleteError = '';
+    }
+
+    async function deleteSave() {
+        const slot = currentSlot;
+        saving = true;
+        saveError = '';
+        deleteError = '';
+        try {
+            clearPlayersCache();
+            if (sameSave(slot, await loadSaveSlot(slot.slotNumber))) {
+                if (!await deleteSaveSlot(slot)) throw new Error('Save was not deleted');
+                const fresh = await listSaveSlots();
+                selectedSlot = null;
+                showSlots(fresh);
+                showToast(slot.playerName + ' deleted');
+            } else {
+                reloadPending = true;
+                saveError = 'This save changed elsewhere. Please check it and try again.';
+            }
+            deleting = false;
+            await tick();
+            editor.querySelector('.save-slot-card, .editor-tab[aria-pressed="true"], .empty button')?.focus();
+        } catch (error) {
+            console.error('Save deletion failed', error);
+            deleteError = 'We couldn’t delete this save. Please try again.';
+        } finally {
             saving = false;
             if (reloadPending) {
                 reloadPending = false;
@@ -260,7 +307,7 @@
                 </div>
 
                 <div class:hidden={activeTab !== 'Player'}>
-                    <PlayerEditor slot={currentSlot} {saving} onUpdate={change} />
+                    <PlayerEditor slot={currentSlot} {saving} onUpdate={change} onDelete={() => deleting = true} />
                 </div>
                 <div class:hidden={activeTab !== 'Island'}>
                     <ConfigSection id="skycolor" title="Sky Color" openSection={islandSection} toggleSection={toggleIsland}>
@@ -292,6 +339,19 @@
     </div>
 </div>
 
+{#if deleting && currentSlot}
+    <Modal title="Delete save" busy={saving} onClose={cancelDelete}>
+        <div class="confirm">
+            <CharacterPortrait small id={currentSlot.header.actorId} />
+            <h2>Delete {currentSlot.playerName}?</h2>
+            <p>The save and its high scores will be deleted{$authSession ? ' here and on your other devices' : ''}. You can’t undo this.</p>
+        </div>
+        <button class="modal-action danger" disabled={saving || refreshing} onclick={deleteSave}>{saving ? 'Deleting…' : 'Delete save'}</button>
+        <button class="modal-action" disabled={saving} onclick={cancelDelete}>Cancel</button>
+        {#if deleteError}<p role="alert">{deleteError}</p>{/if}
+    </Modal>
+{/if}
+
 <style>
     /* Reserve the empty page's exact height on first open, even on narrow screens. */
     .opening { position: relative; }
@@ -321,6 +381,9 @@
         line-height: 1.5;
     }
     .picker:has(.save-slot-card:nth-child(10)) .register { width: 55px; }
+    .confirm { display: grid; justify-items: center; text-align: center; }
+    .confirm h2 { margin-top: 12px; }
+    .confirm p { margin: 0 0 16px; text-wrap: balance; }
     .picker { width: 100%; }
     .save-grid {
         display: flex;

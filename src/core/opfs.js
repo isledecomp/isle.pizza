@@ -78,7 +78,65 @@ export async function readBinaryFile(filename) {
 }
 
 /**
- * Write a binary file to OPFS using Web Worker pattern (Safari-compatible)
+ * Write or remove OPFS files using Web Worker pattern (Safari-compatible).
+ * Every file is opened before the first change, so a locked file leaves the
+ * others untouched.
+ * @param {Array<{ filename: string, data: ArrayBuffer|Uint8Array|null }>} files - Null data removes the file
+ * @returns {Promise<boolean>} - True if successful
+ */
+export async function writeBinaryFiles(files) {
+    const workerCode = `
+        self.onmessage = async (e) => {
+            const open = [];
+            try {
+                const root = await navigator.storage.getDirectory();
+                for (const { filename, data } of e.data) {
+                    let handle;
+                    try {
+                        handle = await root.getFileHandle(filename, { create: !!data });
+                    } catch (err) {
+                        if (!data && err.name === 'NotFoundError') continue;
+                        throw err;
+                    }
+                    open.push({ filename, data, accessHandle: await handle.createSyncAccessHandle() });
+                }
+                for (const { data, accessHandle } of open) {
+                    if (!data) continue;
+                    accessHandle.truncate(0);
+                    accessHandle.write(new Uint8Array(data), { at: 0 });
+                    accessHandle.flush();
+                }
+                for (const { accessHandle } of open) accessHandle.close();
+                for (const { filename, data } of open) {
+                    if (!data) await root.removeEntry(filename);
+                }
+                self.postMessage({ status: 'success' });
+            } catch (err) {
+                for (const { accessHandle } of open) accessHandle.close();
+                self.postMessage({ status: 'error', message: 'Failed to save files: ' + err.message });
+            }
+        };
+    `;
+
+    const blob = new Blob([workerCode], { type: 'application/javascript' });
+    const workerUrl = URL.createObjectURL(blob);
+    const worker = new Worker(workerUrl);
+
+    return new Promise((resolve) => {
+        const finish = (error) => {
+            URL.revokeObjectURL(workerUrl);
+            worker.terminate();
+            if (error) console.error(error);
+            resolve(!error);
+        };
+        worker.onmessage = (e) => finish(e.data.status === 'success' ? null : e.data.message);
+        worker.onerror = (e) => finish('An error occurred in the file-saving worker: ' + e.message);
+        worker.postMessage(files);
+    });
+}
+
+/**
+ * Write a binary file to OPFS
  * @param {string} filename - Name of the file
  * @param {ArrayBuffer|Uint8Array} data - Binary data to write
  * @param {boolean} silent - If true, don't show toast notification
@@ -92,57 +150,12 @@ export async function writeBinaryFile(filename, data, silent = false, toastMsg =
         return false;
     }
 
-    const workerCode = `
-        self.onmessage = async (e) => {
-            try {
-                const root = await navigator.storage.getDirectory();
-                const handle = await root.getFileHandle(e.data.filename, { create: true });
-                const accessHandle = await handle.createSyncAccessHandle();
-                const bytes = new Uint8Array(e.data.buffer);
-
-                accessHandle.truncate(0);
-                accessHandle.write(bytes, { at: 0 });
-                accessHandle.flush();
-                accessHandle.close();
-
-                self.postMessage({ status: 'success', message: 'File saved: ' + e.data.filename });
-            } catch (err) {
-                self.postMessage({ status: 'error', message: 'Failed to save file: ' + err.message });
-            }
-        };
-    `;
-
-    const blob = new Blob([workerCode], { type: 'application/javascript' });
-    const workerUrl = URL.createObjectURL(blob);
-    const worker = new Worker(workerUrl);
-
-    return new Promise((resolve) => {
-        worker.postMessage({ filename, buffer: data });
-
-        worker.onmessage = (e) => {
-            URL.revokeObjectURL(workerUrl);
-            worker.terminate();
-
-            if (e.data.status === 'success') {
-                if (!silent) {
-                    showToast(toastMsg);
-                }
-                resolve(true);
-            } else {
-                console.error(e.data.message);
-                if (!silent) showToast('Failed to save ' + filename, { error: true, duration: 4000 });
-                resolve(false);
-            }
-        };
-
-        worker.onerror = (e) => {
-            console.error('An error occurred in the file-saving worker:', e.message);
-            URL.revokeObjectURL(workerUrl);
-            worker.terminate();
-            if (!silent) showToast('Failed to save ' + filename, { error: true, duration: 4000 });
-            resolve(false);
-        };
-    });
+    const success = await writeBinaryFiles([{ filename, data }]);
+    if (!silent) {
+        if (success) showToast(toastMsg);
+        else showToast('Failed to save ' + filename, { error: true, duration: 4000 });
+    }
+    return success;
 }
 
 /**

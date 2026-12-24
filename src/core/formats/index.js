@@ -17,6 +17,9 @@ export { SaveGameSerializer, createSerializer } from './SaveGameSerializer.js';
 export { PlayersParser, parsePlayers } from './PlayersParser.js';
 export { PlayersSerializer, createPlayersSerializer } from './PlayersSerializer.js';
 
+// High scores format
+export { removePlayerScores } from './HistoryEditor.js';
+
 // Texture format
 export { parseTex } from './TexParser.js';
 

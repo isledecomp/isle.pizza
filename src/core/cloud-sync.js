@@ -2,14 +2,15 @@
 import { postSync, queueSync, setSyncStatus } from './sync-status.js';
 import { applyCloudConfig, mergeConfigEdits, readIni, restoreBeforeLaunch, settingsReady } from './settings.js';
 import { authSession } from './auth.js';
-import { readStoredFile, writeBinaryFile, getOpfsRoot } from './opfs.js';
-import { PLAYERS_FILE, HISTORY_FILE, getSaveFileName } from './savegame/constants.js';
+import { readStoredFile, writeBinaryFile, writeBinaryFiles, getOpfsRoot } from './opfs.js';
+import { PLAYERS_FILE, HISTORY_FILE, SAVES_LOCK, getSaveFileName } from './savegame/constants.js';
 import { clearPlayersCache } from './savegame/index.js';
 import { savesVersion } from '../stores.js';
 
 // LegoGameState::AddPlayer keeps nine players, with slots numbered 0 through 8.
+const PLAYER_SLOTS = 9;
 const SAVE_FILES = [
-    ...Array.from({ length: 9 }, (_, i) => getSaveFileName(i)),
+    ...Array.from({ length: PLAYER_SLOTS }, (_, i) => getSaveFileName(i)),
     PLAYERS_FILE,
     HISTORY_FILE,
 ];
@@ -43,18 +44,41 @@ function writeState(key, state) {
 }
 
 function loadSyncState() {
-    const { synced, dirty } = readState(SYNC_STATE_KEY);
-    return { synced: synced || {}, dirty: new Set(Array.isArray(dirty) ? dirty : []) };
+    const { synced, dirty, deleted } = readState(SYNC_STATE_KEY);
+    return {
+        synced: synced || {},
+        dirty: new Set(Array.isArray(dirty) ? dirty : []),
+        deleted: new Set(Array.isArray(deleted) ? deleted : [])
+    };
 }
 
 function saveSyncState(state) {
-    writeState(SYNC_STATE_KEY, { synced: state.synced, dirty: [...state.dirty] });
+    writeState(SYNC_STATE_KEY, { synced: state.synced, dirty: [...state.dirty], deleted: [...state.deleted] });
 }
 
 function markClean(filename, hash) {
     const state = loadSyncState();
     state.dirty.delete(filename);
     state.synced[filename] = hash;
+    saveSyncState(state);
+}
+
+// Keep a deletion until the server confirms it, including across reloads.
+function trackDelete(filename) {
+    const state = loadSyncState();
+    // Without a confirmed copy, this account's file isn't ours to delete.
+    if (!state.synced[filename]) return;
+    state.deleted.add(filename);
+    saveSyncState(state);
+}
+
+function confirmDeletes(filenames) {
+    if (!filenames?.length) return;
+    const state = loadSyncState();
+    for (const filename of filenames) {
+        state.deleted.delete(filename);
+        delete state.synced[filename];
+    }
     saveSyncState(state);
 }
 
@@ -133,7 +157,7 @@ export async function initCloudSync() {
             if (uploadTimer) clearTimeout(uploadTimer);
             uploadTimer = null;
             pendingFiles.clear();
-            saveSyncState({ synced: {}, dirty: new Set() });
+            saveSyncState({ synced: {}, dirty: new Set(), deleted: new Set() });
             writeState(CONFIG_STATE_KEY, { configVersion: crypto.randomUUID() });
         }
     });
@@ -152,6 +176,10 @@ export async function initCloudSync() {
 
     window.addEventListener('opfs-save-file-written', (e) => {
         trackWrite(e.detail.filename);
+    });
+
+    window.addEventListener('opfs-save-file-deleted', (e) => {
+        trackDelete(e.detail.filename);
     });
 }
 
@@ -185,6 +213,12 @@ function base64ToArrayBuffer(base64) {
 
 // --- Save sync (bidirectional, hash-based) ---
 
+// The player list decides which slots are in use. After a player is deleted,
+// the server or another device can still have a save past the end.
+function countPlayers(buffer) {
+    return buffer?.byteLength >= 2 ? new DataView(buffer).getInt16(0, true) : PLAYER_SLOTS;
+}
+
 async function syncSaves() {
     // A full sync includes all edits queued before it starts. Writes made
     // while reading or uploading files still schedule their own upload.
@@ -196,13 +230,17 @@ async function syncSaves() {
     const files = [];
     const root = await getOpfsRoot();
     const syncState = loadSyncState();
+    const readPlayers = async () => (await readStoredFile(root, PLAYERS_FILE))?.arrayBuffer();
+    // Deleting every player before signing in must not empty the account.
+    const nothingToKeep = !syncState.synced[PLAYERS_FILE] && countPlayers(await readPlayers()) === 0;
 
     for (const filename of SAVE_FILES) {
         const file = await readStoredFile(root, filename);
         const data = await file?.arrayBuffer();
         const localHash = data ? await hashBuffer(data) : null;
         const syncedHash = syncState.synced[filename] || null;
-        const isDirty = localHash !== null && (localHash !== syncedHash || syncState.dirty.has(filename));
+        const isDirty = localHash !== null && !nothingToKeep &&
+            (localHash !== syncedHash || syncState.dirty.has(filename));
 
         files.push({
             filename,
@@ -212,13 +250,22 @@ async function syncSaves() {
     }
 
     if (owner !== currentSession) return;
-    const { files: responseFiles } = await postSync('cloud/saves/sync', { files });
+    const deleted = nothingToKeep ? [] : files
+        .filter(({ filename, hash }) => hash === null && syncState.deleted.has(filename))
+        .map(({ filename }) => filename);
+    const { files: responseFiles, deleted: confirmed } = await postSync('cloud/saves/sync', { files, deleted });
     if (!Array.isArray(responseFiles)) throw new Error('Missing saves response');
+    if (owner !== currentSession) return;
+    confirmDeletes(confirmed);
 
     // A server may accept only some slots. Keep the others dirty for retry
     // without blocking unrelated restores or replacing unconfirmed edits.
     let unconfirmed = false;
     const downloads = [];
+    const remotePlayers = !pendingFiles.has(PLAYERS_FILE) &&
+        responseFiles.find(file => file.filename === PLAYERS_FILE)?.data;
+    const playerCount = countPlayers(remotePlayers ? base64ToArrayBuffer(remotePlayers) : await readPlayers());
+    const unusedSlots = SAVE_FILES.slice(playerCount, PLAYER_SLOTS);
 
     for (const local of files) {
         if (owner !== currentSession) return;
@@ -230,6 +277,7 @@ async function syncSaves() {
         }
         if (!serverFile) continue;
         if (serverFile.data) {
+            if (unusedSlots.includes(serverFile.filename)) continue;
             downloads.push(serverFile);
         } else if (serverFile.hash) {
             // Server accepted our data or confirmed same content
@@ -239,7 +287,7 @@ async function syncSaves() {
 
     let restored;
     if (downloads.length) {
-        restored = await restoreBeforeLaunch(async () => {
+        restored = await restoreBeforeLaunch(() => navigator.locks.request(SAVES_LOCK, async () => {
             for (const { filename, data, hash } of downloads) {
                 if (owner !== currentSession) return;
                 if (pendingFiles.has(filename)) continue;
@@ -249,8 +297,12 @@ async function syncSaves() {
                 if (filename === PLAYERS_FILE) clearPlayersCache();
                 markClean(filename, hash);
             }
+            // A player deleted on another device leaves their last slot here.
+            if (remotePlayers && !pendingFiles.has(PLAYERS_FILE)) {
+                await writeBinaryFiles(unusedSlots.map(filename => ({ filename, data: null })));
+            }
             savesVersion.update(n => n + 1);
-        });
+        }));
     }
     if (unconfirmed) throw new Error('Some saves were not acknowledged');
     return restored;
@@ -282,19 +334,24 @@ async function flushSaveUpload() {
     if (filenames.length === 0) return;
 
     const saves = [];
+    const deleted = [];
+    const syncState = loadSyncState();
     const root = await getOpfsRoot();
     for (const filename of filenames) {
         const file = await readStoredFile(root, filename);
         const data = await file?.arrayBuffer();
         if (data) {
             saves.push({ filename, data: arrayBufferToBase64(data) });
+        } else if (syncState.deleted.has(filename)) {
+            deleted.push(filename);
         }
     }
 
     if (saves.length === 0 || owner !== currentSession) return;
-    const { hashes, ok } = await postSync('cloud/saves', { saves });
+    const { hashes, ok, deleted: confirmed } = await postSync('cloud/saves', { saves, deleted });
     if (ok !== true || !Array.isArray(hashes)) throw new Error('Save upload not confirmed');
     if (owner !== currentSession) return;
+    confirmDeletes(confirmed);
     let unconfirmed = false;
     for (const { filename } of saves) {
         const hash = hashes.find(entry => entry.filename === filename)?.hash;
