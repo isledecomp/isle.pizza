@@ -17,7 +17,7 @@ const SLOT_FILES = [
 const PLAYERS_FILE = "Players.gsi";
 const VALID_SAVE_FILES = new Set([...SLOT_FILES, PLAYERS_FILE, "History.gsi"]);
 
-const MAX_SAVE_SIZE = 100 * 1024; // 100 KB per file
+const MAX_SAVE_SIZE = 256 * 1024; // 256 KB per file
 const DELETE_SAVE = "DELETE FROM user_saves WHERE user_id = ? AND filename = ?";
 
 function base64ToArrayBuffer(base64: string): ArrayBuffer {

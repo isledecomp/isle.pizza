@@ -56,6 +56,8 @@
             { type: 'Fixed', text: 'The game could freeze for minutes or for good, most often on iPhone, for example while riding the Information Center elevator' },
             { type: 'Fixed', text: 'With HD Music on, the jet ski race opponents could get a head start if you had left an earlier race' },
             { type: 'Fixed', text: 'Vehicles you had built were gone after closing the game while on the island. This bug goes all the way back to the original game' },
+            { type: 'Fixed', text: 'Cloud sync stopped working once you had built most of the vehicles' },
+            { type: 'Fixed', text: 'Papa left the pizza floating in the air when offering you a delivery' },
             { type: 'Fixed', text: 'The last moment of many sound effects was cut off' },
             { type: 'Fixed', text: 'Sounds around you crackled when they or the camera moved quickly, most noticeably when spinning the Third Person Camera' },
             { type: 'Fixed', text: 'Third Person Camera: cutscenes now take over the camera the way they do in first person, and the player no longer ends up halfway into the road or floating in the air after a scene' },
