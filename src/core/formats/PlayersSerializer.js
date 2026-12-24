@@ -32,6 +32,19 @@ export class PlayersSerializer {
     }
 
     /**
+     * Remove the player at the given index
+     * @param {number} index - Player index
+     */
+    remove(index) {
+        if (index < 0 || index >= this.data.players.length) {
+            throw new Error('Invalid player index');
+        }
+
+        this.data.players.splice(index, 1);
+        this.data.count = this.data.players.length;
+    }
+
+    /**
      * Serialize the players data to binary format
      * @returns {ArrayBuffer}
      */

@@ -44,6 +44,7 @@
     const changelogItems = [
         { id: 'cl14', title: 'December 2026', items: [
             { type: 'New', text: 'Use system cursors setting in Controls: shows your system\'s own mouse pointer instead of the game\'s cursors. Modern Mode turns it on' },
+            { type: 'New', text: 'You can now delete a save in the Save Editor, along with its high scores' },
             { type: 'Improved', text: 'The mouse pointer is the game\'s own arrow and hourglass again, just like in the original' },
             { type: 'Improved', text: 'More of the game now runs on its original code instead of rewritten parts, including sound, video and keyboard input' },
             { type: 'Improved', text: 'Sounds move between your speakers and change pitch as they pass by the way they did in the original, and the pause between the LEGO and Mindscape logos is back to its original length' },

@@ -6,6 +6,7 @@
     export let slot;
     export let saving;
     export let onUpdate;
+    export let onDelete;
 
     const characters = [Actor.MAMA, Actor.PAPA, Actor.PEPPER, Actor.NICK, Actor.LAURA];
     const letters = [0, 1, 2, 3, 4, 5, 6];
@@ -106,6 +107,7 @@
         {/each}
     </div>
 </ConfigSection>
+<button type="button" class="delete" disabled={saving} onclick={onDelete}>Delete this save</button>
 
 <style>
     .name-slots, .characters {
@@ -145,6 +147,18 @@
     }
     .characters button:hover { border-color: var(--color-border-light); }
     .characters button[aria-pressed="true"] { border-color: var(--color-primary); }
+    .delete {
+        display: block;
+        min-height: 44px;
+        margin: 0 auto;
+        padding: 0 12px;
+        font: 13px Arial, sans-serif;
+        color: #ffa7a7;
+        background: none;
+        border: none;
+        cursor: pointer;
+    }
+    .delete:hover { text-decoration: underline; }
     @media (max-width: 400px) {
         .name-slot { width: 32px; height: 32px; }
     }

@@ -214,7 +214,6 @@
     .dropdown button { width: 100%; min-height: 44px; }
     .summary { display: block; border-bottom: 1px solid #404040; border-radius: 0; margin-bottom: 5px; }
     .warning { color: #ffa7a7; }
-    .modal-action.danger { background: #ad3232; border-color: #dd5454; color: #fff; }
     label { display: block; }
     input { box-sizing: border-box; width: 100%; margin: 8px 0 16px; padding: 10px; font-size: 16px; border: 1px solid #555; background: #111; color: #fff; border-radius: 7px; }
 </style>
