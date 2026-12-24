@@ -311,8 +311,7 @@
     nameDisplay={currentPart?.label}
     onSelect={i => globalIndex = i}
     action="Change color"
-    hint={textureInfo && !canEditTexture ? 'Finish building this vehicle in the game to edit its texture.'
-        : 'Drag to rotate. Select the part to change its color.'}
+    hint="Drag to rotate. Select the part to change its color."
     onResetCamera={() => renderer?.resetView()}
     onCanvasReady={(el) => canvas = el}
     {loading}
@@ -324,11 +323,14 @@
 >
     <svelte:fragment slot="side-buttons">
         {#if textureInfo}
-            <button type="button" class="side-btn" onclick={openTexturePicker} disabled={!canEditTexture}
-                aria-label="Edit texture" title={canEditTexture ? 'Edit texture' : 'Finish building this vehicle first'}>
+            <button type="button" class="side-btn" class:tooltip-trigger={!canEditTexture} onclick={openTexturePicker}
+                aria-label="Edit texture" aria-disabled={!canEditTexture} title={canEditTexture ? 'Edit texture' : null}>
                 <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor">
                     <path d="M14.5 2.5a1.5 1.5 0 0 0-3 0v1h-2v-1a1.5 1.5 0 0 0-3 0v1h-2v-1a1.5 1.5 0 0 0-3 0v2h1v2h-1v2h1v2h-1v2a1.5 1.5 0 0 0 3 0v-1h2v1a1.5 1.5 0 0 0 3 0v-1h2v1a1.5 1.5 0 0 0 3 0v-2h-1v-2h1v-2h-1v-2h1v-2zm-3 2h-2v2h2v-2zm-5 0h-2v2h2v-2zm0 4h-2v2h2v-2zm5 0h-2v2h2v-2z"/>
                 </svg>
+                {#if !canEditTexture}
+                    <span class="tooltip-content">You can change this texture once you’ve built the {VehicleNames[vehicle].toLowerCase()} in the game.</span>
+                {/if}
             </button>
         {/if}
     </svelte:fragment>
