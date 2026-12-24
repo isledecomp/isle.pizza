@@ -25,15 +25,23 @@
 }
 
 @media (hover: hover) {
-    .model-editor .side-btn:enabled:hover {
+    .model-editor .side-btn:not([aria-disabled="true"]):hover {
         border-color: var(--color-primary);
         color: var(--color-primary);
     }
 }
 
-.model-editor .side-btn:disabled {
+.model-editor .side-btn[aria-disabled="true"] {
+    border-color: var(--color-border-dark);
+    cursor: help;
+}
+
+.model-editor .side-btn[aria-disabled="true"] svg {
     opacity: 0.35;
-    cursor: not-allowed;
+}
+
+.model-editor .side-btn::before {
+    content: none;
 }
 
 .model-editor .side-btn.active {
