@@ -103,25 +103,6 @@ export class BinaryReader {
     }
 
     /**
-     * Read length-prefixed string (U8 length prefix)
-     * @returns {string}
-     */
-    readLengthPrefixedString() {
-        const length = this.readU8();
-        return this.readString(length);
-    }
-
-    /**
-     * Read length-prefixed string (S16 length prefix)
-     * @returns {string}
-     */
-    readLengthPrefixedStringS16() {
-        const length = this.readS16();
-        if (length <= 0) return '';
-        return this.readString(length);
-    }
-
-    /**
      * Seek to absolute position
      * @param {number} offset
      */
@@ -151,14 +132,6 @@ export class BinaryReader {
      */
     remaining() {
         return this.buffer.byteLength - this.offset;
-    }
-
-    /**
-     * Check if at end of buffer
-     * @returns {boolean}
-     */
-    eof() {
-        return this.offset >= this.buffer.byteLength;
     }
 
     /**

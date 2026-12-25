@@ -189,18 +189,16 @@ export class SaveGameSerializer {
      * @param {number} actorId - Actor ID (1-5)
      * @param {'score'|'highScore'} scoreType - Which score to update
      * @param {number} value - New score color value (0-3)
-     * @param {ArrayBuffer} [buffer] - Optional buffer to use (for chaining operations)
      * @returns {ArrayBuffer} - Modified buffer
      */
-    updateMissionScore(missionType, actorId, scoreType, value, buffer = null) {
+    updateMissionScore(missionType, actorId, scoreType, value) {
         const stateName = MISSION_STATE_MAP[missionType];
         if (!stateName) {
             console.error(`Unknown mission type: ${missionType}`);
             return null;
         }
 
-        // Use provided buffer or create a copy
-        let workingBuffer = buffer || this.createCopy();
+        let workingBuffer = this.createCopy();
 
         // Ensure the state exists
         workingBuffer = this.ensureMissionState(workingBuffer, missionType);
@@ -220,58 +218,19 @@ export class SaveGameSerializer {
     }
 
     /**
-     * Apply multiple updates at once
-     * @param {Object} updates - Updates to apply
-     * @param {Object} [updates.header] - Header updates
-     * @param {Array} [updates.missions] - Mission score updates
-     * @returns {ArrayBuffer} - Modified buffer
-     */
-    applyUpdates(updates) {
-        let buffer = this.original;
-
-        // Apply header updates first
-        if (updates.header) {
-            const view = new DataView(buffer = buffer.slice(0));
-
-            if ('currentAct' in updates.header) {
-                view.setUint16(HEADER_OFFSETS.CURRENT_ACT, updates.header.currentAct, true);
-            }
-            if ('actorId' in updates.header) {
-                view.setUint8(HEADER_OFFSETS.ACTOR_ID, updates.header.actorId);
-            }
-        }
-
-        // Apply mission updates
-        if (updates.missions && updates.missions.length > 0) {
-            for (const mission of updates.missions) {
-                buffer = this.updateMissionScore(
-                    mission.missionType,
-                    mission.actorId,
-                    mission.scoreType,
-                    mission.value,
-                    buffer
-                );
-            }
-        }
-
-        return buffer;
-    }
-
-    /**
      * Update a variable value in the save file
      * @param {string} name - Variable name
      * @param {string} newValue - New value string
-     * @param {ArrayBuffer} [buffer] - Optional buffer to use (for chaining operations)
      * @returns {ArrayBuffer|null} - Modified buffer or null on error
      */
-    updateVariable(name, newValue, buffer = null) {
+    updateVariable(name, newValue) {
         const varInfo = this.parsed.variables.get(name);
         if (!varInfo) {
             console.error(`Variable not found: ${name}`);
             return null;
         }
 
-        const workingBuffer = buffer || this.createCopy();
+        const workingBuffer = this.createCopy();
         const array = new Uint8Array(workingBuffer);
         const encoder = new TextEncoder();
 
@@ -313,11 +272,10 @@ export class SaveGameSerializer {
      * Update an Act1State texture in the save file
      * @param {string} textureName - Texture name (e.g. 'chwind.gif')
      * @param {{ palette: Array<{r,g,b}>, pixels: Uint8Array, width: number, height: number }} newTextureData
-     * @param {ArrayBuffer} [buffer] - Optional buffer to use
      * @returns {ArrayBuffer|null} - Modified buffer or null on error
      */
-    updateAct1Texture(textureName, newTextureData, buffer = null) {
-        const workingBuffer = buffer || this.createCopy();
+    updateAct1Texture(textureName, newTextureData) {
+        const workingBuffer = this.createCopy();
 
         // Re-parse to get fresh Act1State from the working buffer
         const freshParser = new SaveGameParser(workingBuffer);

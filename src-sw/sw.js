@@ -1,7 +1,8 @@
 importScripts('/workbox/workbox-sw.js');
 
 workbox.setConfig({
-    modulePathPrefix: '/workbox/'
+    modulePathPrefix: '/workbox/',
+    debug: false
 });
 
 const { precacheAndRoute, cleanupOutdatedCaches, createHandlerBoundToURL } = workbox.precaching;
@@ -9,61 +10,16 @@ const { registerRoute, NavigationRoute } = workbox.routing;
 const { Strategy } = workbox.strategies;
 const { RangeRequestsPlugin } = workbox.rangeRequests;
 
-const precacheManifest = self.__WB_MANIFEST;
 // Precache the editor with the rest of this build. Workbox bypasses the HTTP cache
 // for revisioned entries, but not for files listed in dontCacheBustURLsMatching.
-precacheAndRoute(precacheManifest);
+precacheAndRoute(self.__WB_MANIFEST);
 cleanupOutdatedCaches();
 
 registerRoute(new NavigationRoute(createHandlerBoundToURL('/index.html'), {
     allowlist: [/^\/(read-me|configure|free-stuff|save-editor|multiplayer)(?:\?.*)?$/],
 }));
 
-const retiredGameFilesCacheName = 'isle-retired-game-files';
-const gameBuildFile = /^\/isle(\.[0-9a-f]{12})?\.(js|wasm)$/;
-
-async function retainPreviousGameFiles() {
-    const current = new Set(precacheManifest.map(entry => new URL(entry.url, self.location.origin).pathname));
-    await caches.delete(retiredGameFilesCacheName);
-    const retired = await caches.open(retiredGameFilesCacheName);
-    for (const cacheName of await caches.keys()) {
-        if (!cacheName.includes('-precache-')) continue;
-        const cache = await caches.open(cacheName);
-        for (const request of await cache.keys()) {
-            const url = new URL(request.url);
-            if (!gameBuildFile.test(url.pathname) || current.has(url.pathname)) continue;
-            const response = await cache.match(request);
-            if (response) {
-                await retired.put(url.origin + url.pathname, response);
-            }
-        }
-    }
-}
-
-registerRoute(
-    ({ url }) => url.origin === self.location.origin && gameBuildFile.test(url.pathname),
-    async ({ request, url }) => {
-        const retired = await caches.open(retiredGameFilesCacheName);
-        return (await retired.match(url.origin + url.pathname)) || fetch(request);
-    }
-);
-
 const documentFiles = ["/pdf/comic.pdf", "/pdf/poster.pdf"];
-
-// Earlier versions precached the documents for everyone. Hand them to the existing
-// offline installs, so those stay complete without another download.
-async function keepDocumentsInstalled() {
-    const installs = (await caches.keys()).filter(name => name.startsWith('game-assets-'));
-    if (!installs.length) return;
-    for (const path of documentFiles) {
-        const response = await caches.match(path, { ignoreSearch: true });
-        if (!response) continue;
-        for (const name of installs) {
-            const cache = await caches.open(name);
-            if (!(await cache.match(path))) await cache.put(path, response.clone());
-        }
-    }
-}
 
 const gameFiles = [
     ...documentFiles,
@@ -207,13 +163,12 @@ registerRoute(
     new LegoCacheStrategy()
 );
 
-self.addEventListener('install', event => {
-    event.waitUntil(retainPreviousGameFiles());
-    event.waitUntil(keepDocumentsInstalled().catch(error => console.warn('Could not keep the documents for offline play:', error)));
+self.addEventListener('install', () => {
     self.skipWaiting();
 });
 
-self.addEventListener('activate', () => {
+self.addEventListener('activate', event => {
+    event.waitUntil(caches.delete('isle-retired-game-files'));
     // Firefox can wait on a blocked game worker when claiming clients.
     // Keep that promise out of waitUntil so it cannot stall page requests.
     self.clients.claim();

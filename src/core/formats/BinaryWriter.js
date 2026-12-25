@@ -27,16 +27,6 @@ export class BinaryWriter {
     }
 
     /**
-     * Write signed 8-bit integer
-     * @param {number} value
-     */
-    writeS8(value) {
-        this.ensureCapacity(1);
-        this.view.setInt8(this.offset, value);
-        this.offset += 1;
-    }
-
-    /**
      * Write unsigned 8-bit integer
      * @param {number} value
      */
@@ -57,42 +47,12 @@ export class BinaryWriter {
     }
 
     /**
-     * Write unsigned 16-bit integer (little-endian)
-     * @param {number} value
-     */
-    writeU16(value) {
-        this.ensureCapacity(2);
-        this.view.setUint16(this.offset, value, true);
-        this.offset += 2;
-    }
-
-    /**
-     * Write signed 32-bit integer (little-endian)
-     * @param {number} value
-     */
-    writeS32(value) {
-        this.ensureCapacity(4);
-        this.view.setInt32(this.offset, value, true);
-        this.offset += 4;
-    }
-
-    /**
      * Write unsigned 32-bit integer (little-endian)
      * @param {number} value
      */
     writeU32(value) {
         this.ensureCapacity(4);
         this.view.setUint32(this.offset, value, true);
-        this.offset += 4;
-    }
-
-    /**
-     * Write 32-bit float (little-endian)
-     * @param {number} value
-     */
-    writeF32(value) {
-        this.ensureCapacity(4);
-        this.view.setFloat32(this.offset, value, true);
         this.offset += 4;
     }
 
@@ -106,24 +66,6 @@ export class BinaryWriter {
             this.view.setUint8(this.offset + i, str.charCodeAt(i));
         }
         this.offset += str.length;
-    }
-
-    /**
-     * Write length-prefixed string (U8 length prefix)
-     * @param {string} str
-     */
-    writeLengthPrefixedString(str) {
-        this.writeU8(str.length);
-        this.writeString(str);
-    }
-
-    /**
-     * Write length-prefixed string (S16 length prefix)
-     * @param {string} str
-     */
-    writeLengthPrefixedStringS16(str) {
-        this.writeS16(str.length);
-        this.writeString(str);
     }
 
     /**

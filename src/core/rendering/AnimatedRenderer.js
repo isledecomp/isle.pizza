@@ -1,4 +1,3 @@
-import { Mesh } from 'ogl';
 import { Vec3 } from 'ogl/src/math/Vec3.js';
 import { Quat } from 'ogl/src/math/Quat.js';
 import { Mat4 } from 'ogl/src/math/Mat4.js';
@@ -124,28 +123,6 @@ export class AnimatedRenderer extends BaseRenderer {
         } catch (e) {
             // Animation unavailable — ignore
         }
-    }
-
-    // ─── Raycast Hit Testing ─────────────────────────────────────────
-
-    getClickedMesh(mouseEvent) {
-        if (!this.modelGroup) return false;
-
-        const rect = this.canvas.getBoundingClientRect();
-        const mouse = [
-            ((mouseEvent.clientX - rect.left) / rect.width) * 2 - 1,
-            -(((mouseEvent.clientY - rect.top) / rect.height) * 2 - 1),
-        ];
-
-        this.raycaster.castMouse(this.camera, mouse);
-
-        const meshes = [];
-        this.modelGroup.traverse((child) => {
-            if (child instanceof Mesh) meshes.push(child);
-        });
-
-        const hits = this.raycaster.intersectMeshes(meshes, { cullFace: false });
-        return hits.length > 0;
     }
 
     // ─── Simple Animation Tree Utilities ─────────────────────────────

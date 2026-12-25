@@ -1,11 +1,7 @@
 module.exports = {
     globDirectory: 'dist/',
     globPatterns: [
-        '**/*.{js,css,html,webp,wasm,pdf,mp3,gif,png,svg,json,bin}'
-    ],
-    globIgnores: [
-        'pdf/**',
-        'workbox/*.dev.js'
+        '**/*.{js,css,html,webp,wasm,mp3,gif,png,svg,json,bin}'
     ],
     swSrc: 'src-sw/sw.js',
     swDest: 'dist/sw.js',

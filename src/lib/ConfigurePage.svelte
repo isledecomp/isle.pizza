@@ -59,7 +59,7 @@
 
     async function persistChanges(presetFields = []) {
         saveState = 'saving';
-        const request = saveSettings({ silent: true, presetFields });
+        const request = saveSettings({ presetFields });
         pendingSave = request;
         const saved = await request.catch(() => false);
         if (pendingSave === request) saveState = saved ? 'saved' : 'error';

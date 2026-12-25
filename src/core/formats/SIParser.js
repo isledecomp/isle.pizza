@@ -98,7 +98,7 @@ export class SIObject {
  * Usage:
  *   const reader = new SIReader();
  *   await reader.open('/LEGO/Scripts/Isle/ISLE.SI');
- *   const obj = await reader.readObject(500);
+ *   const obj = await reader.readObjectWithData(500);
  */
 export class SIReader {
     constructor() {
@@ -178,46 +178,6 @@ export class SIReader {
         for (let i = 0; i < entryCount; i++) {
             this.slotOffsets.push(r.readU32());
         }
-    }
-
-    get slotCount() {
-        return this.slotOffsets.length;
-    }
-
-    /**
-     * Read and parse a specific object by slot index (objectId).
-     * Fetches the object's MxSt chunk via Range request.
-     * For composite objects, also reads child MxOb definitions and MxCh data.
-     * @param {number} objectId - Slot index in the offset table
-     * @returns {Promise<SIObject|null>}
-     */
-    async readObject(objectId) {
-        if (this.objectCache.has(objectId)) {
-            return this.objectCache.get(objectId);
-        }
-
-        if (objectId >= this.slotOffsets.length) return null;
-        const offset = this.slotOffsets[objectId];
-        if (offset === 0) return null;
-
-        // Step 1: Fetch the chunk header (8 bytes) to learn the MxSt size
-        const headerBuf = await this._fetchRange(offset, 8);
-        const hdr = new BinaryReader(headerBuf);
-        const chunkId = hdr.readU32();
-        const chunkSize = hdr.readU32();
-
-        // Step 2: Fetch the full chunk (header + data)
-        const totalSize = 8 + chunkSize + (chunkSize % 2);
-        const chunkBuf = await this._fetchRange(offset, totalSize);
-
-        // Step 3: Parse the chunk tree
-        const r = new BinaryReader(chunkBuf);
-        const obj = this._readChunkTree(r, 0);
-
-        if (obj) {
-            this.objectCache.set(objectId, obj);
-        }
-        return obj;
     }
 
     /**

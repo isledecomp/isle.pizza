@@ -280,10 +280,10 @@ let savedSettings;
 // already match this device's defaults. Keep those fields through a retry.
 const pendingPresetFields = new Set();
 
-async function writeSettings(silent, multiplayer, sync = false) {
+async function writeSettings(multiplayer, sync = false) {
     const state = { ...get(settings) };
     const iniContent = serializeSettings(state, multiplayer);
-    const result = await writeTextFile(CONFIG_FILE, iniContent, silent);
+    const result = await writeTextFile(CONFIG_FILE, iniContent);
     // Initial defaults and room-specific launch files aren't preference edits.
     if (result && sync) {
         const changes = Object.fromEntries(Object.entries(state).filter(([key, value]) =>
@@ -319,7 +319,7 @@ export async function restoreBeforeLaunch(task) {
     }
 }
 
-export function saveSettings({ silent = false, multiplayer = null, sync = true, presetFields = [] } = {}) {
+export function saveSettings({ multiplayer = null, sync = true, presetFields = [] } = {}) {
     return queueWrite(async () => {
         for (const field of presetFields) pendingPresetFields.add(field);
         if (restoring) await restoring.catch(() => {});
@@ -327,7 +327,7 @@ export function saveSettings({ silent = false, multiplayer = null, sync = true, 
             await reloadSettings();
             if (!get(settingsReadable)) return false;
         }
-        return writeSettings(silent, multiplayer, sync);
+        return writeSettings(multiplayer, sync);
     });
 }
 
@@ -336,7 +336,7 @@ export function applyCloudConfig(text, isCurrent) {
         // Sign-in can finish after Play. Keep the config the engine is about to
         // read (including the selected island) until the next page load.
         if (!isCurrent() || get(startingGame) || get(gameRunning)) return;
-        if (!await writeTextFile(CONFIG_FILE, text, true)) throw new Error('Could not store settings');
+        if (!await writeTextFile(CONFIG_FILE, text)) throw new Error('Could not store settings');
         // A queued edit or launch already has newer settings in the store.
         if (lastWrite === write && isCurrent()) {
             settings.update(state => applyIni(state, text));
@@ -389,7 +389,7 @@ export async function initSettings() {
             const languageChanged = fitLanguage();
             savedSettings = { ...get(settings) };
             settingsReadable.set(true);
-            if (!text || languageChanged) await writeSettings(true, null);
+            if (!text || languageChanged) await writeSettings(null);
         } catch (e) {
             // Read error — do NOT overwrite config with defaults
             console.error('Config read failed, keeping existing data:', e);

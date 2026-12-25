@@ -1,5 +1,4 @@
 // OPFS Config Manager - handles saving/loading configuration via Origin Private File System
-import { showToast } from './toast.js';
 
 export const CONFIG_FILE = 'isle.ini';
 
@@ -139,60 +138,28 @@ export async function writeBinaryFiles(files) {
  * Write a binary file to OPFS
  * @param {string} filename - Name of the file
  * @param {ArrayBuffer|Uint8Array} data - Binary data to write
- * @param {boolean} silent - If true, don't show toast notification
- * @param {string} toastMsg - Custom toast message (default: 'Settings saved')
  * @returns {Promise<boolean>} - True if successful
  */
-export async function writeBinaryFile(filename, data, silent = false, toastMsg = 'Settings saved') {
+export async function writeBinaryFile(filename, data) {
     // When OPFS is unavailable altogether (e.g. private browsing), that state
-    // is already known and surfaced — skip the write without an error toast.
+    // is already known and surfaced, so skip the write.
     if (!(await getOpfsRoot())) {
         return false;
     }
 
-    const success = await writeBinaryFiles([{ filename, data }]);
-    if (!silent) {
-        if (success) showToast(toastMsg);
-        else showToast('Failed to save ' + filename, { error: true, duration: 4000 });
-    }
-    return success;
+    return writeBinaryFiles([{ filename, data }]);
 }
 
 /**
  * Write a text file to OPFS
  * @param {string} filename - Name of the file
  * @param {string} content - Text content to write
- * @param {boolean} silent - If true, don't show toast notification
- * @param {string} toastMsg - Custom toast message
  * @returns {Promise<boolean>} - True if successful
  */
-export async function writeTextFile(filename, content, silent = false, toastMsg = 'Settings saved') {
+export async function writeTextFile(filename, content) {
     const encoder = new TextEncoder();
     const data = encoder.encode(content);
-    return writeBinaryFile(filename, data.buffer, silent, toastMsg);
-}
-
-/**
- * List all files in OPFS matching a pattern
- * @param {RegExp} pattern - Regular expression to match filenames
- * @returns {Promise<string[]>} - Array of matching filenames
- */
-export async function listFiles(pattern) {
-    try {
-        const root = await getOpfsRoot();
-        if (!root) return [];
-
-        const files = [];
-        for await (const entry of root.values()) {
-            if (entry.kind === 'file' && pattern.test(entry.name)) {
-                files.push(entry.name);
-            }
-        }
-        return files;
-    } catch (e) {
-        console.error('Failed to list files:', e);
-        return [];
-    }
+    return writeBinaryFile(filename, data.buffer);
 }
 
 // ============================================================================
