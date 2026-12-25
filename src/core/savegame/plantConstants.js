@@ -5,23 +5,6 @@
  *   isle/LEGO1/lego/legoomni/include/legoplants.h
  */
 
-// LegoPlantInfo::Variant enum
-export const PlantVariant = Object.freeze({
-    FLOWER: 0,
-    TREE: 1,
-    BUSH: 2,
-    PALM: 3
-});
-
-// LegoPlantInfo::Color enum
-export const PlantColor = Object.freeze({
-    WHITE: 0,
-    BLACK: 1,
-    YELLOW: 2,
-    RED: 3,
-    GREEN: 4
-});
-
 export const PlantVariantNames = Object.freeze(['Flower', 'Tree', 'Bush', 'Palm']);
 export const PlantColorNames = Object.freeze(['White', 'Black', 'Yellow', 'Red', 'Green']);
 
@@ -33,7 +16,6 @@ export const PlantLodNames = Object.freeze([
     ['palmwht', 'palmblk', 'palmyel', 'palmred', 'palm']      // palm
 ]);
 
-export const PLANT_COUNT = 81;
 export const PLANT_RECORD_SIZE = 12; // variant(1) + sound(4) + move(4) + mood(1) + color(1) + counter(1)
 
 // Field byte offsets within a 12-byte plant record

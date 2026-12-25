@@ -32,48 +32,6 @@ export const Act = Object.freeze({
     ACT3: 2
 });
 
-// Score color enum - used for mission scores
-export const ScoreColor = Object.freeze({
-    GREY: 0,
-    YELLOW: 1,
-    BLUE: 2,
-    RED: 3
-});
-
-// Score color to CSS color mapping
-export const ScoreColorCSS = Object.freeze({
-    0: '#808080', // grey
-    1: '#FFD700', // yellow (gold)
-    2: '#4169E1', // blue (royal blue)
-    3: '#DC143C'  // red (crimson)
-});
-
-// Score color display names
-export const ScoreColorNames = Object.freeze({
-    0: 'Grey',
-    1: 'Yellow',
-    2: 'Blue',
-    3: 'Red'
-});
-
-// Mission types that have scores
-export const MissionTypes = Object.freeze({
-    PIZZA: 'pizza',
-    CAR_RACE: 'carRace',
-    JETSKI_RACE: 'jetskiRace',
-    TOW_TRACK: 'towTrack',
-    AMBULANCE: 'ambulance'
-});
-
-// Mission display names
-export const MissionNames = Object.freeze({
-    pizza: 'Pizza Delivery',
-    carRace: 'Car Race',
-    jetskiRace: 'Jetski Race',
-    towTrack: 'Tow Track',
-    ambulance: 'Ambulance'
-});
-
 // Game state type names for polymorphic parsing
 export const GameStateTypes = Object.freeze({
     PIZZERIA: 'PizzeriaState',

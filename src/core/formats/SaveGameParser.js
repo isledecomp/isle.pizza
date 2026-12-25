@@ -439,15 +439,6 @@ export class SaveGameParser {
     }
 
     /**
-     * Get location of a specific game state
-     * @param {string} stateName - State name to find
-     * @returns {GameStateLocation|null}
-     */
-    getStateLocation(stateName) {
-        return this.parsed.stateLocations.find(loc => loc.name === stateName) || null;
-    }
-
-    /**
      * Full parse for the save editor (header + missions)
      * @returns {{ header: SaveGameHeader, missions: MissionScores, stateLocations: GameStateLocation[], variables: Map }}
      */

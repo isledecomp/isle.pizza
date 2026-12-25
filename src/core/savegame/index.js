@@ -4,23 +4,14 @@
  * High-level functions for managing LEGO Island save files
  */
 
-// Re-export format utilities (from formats/)
-export { BinaryReader, BinaryWriter } from '../formats/index.js';
-export { SaveGameParser, parseSaveGame } from '../formats/index.js';
-export { SaveGameSerializer, createSerializer } from '../formats/index.js';
-export { PlayersParser, parsePlayers } from '../formats/index.js';
-export { PlayersSerializer, createPlayersSerializer } from '../formats/index.js';
-export * from './constants.js';
-export * from './colorUtils.js';
-
 // Import dependencies
 import {
-    readBinaryFile, writeBinaryFile, writeBinaryFiles, readStoredFile, getOpfsRoot, fileExists, listFiles
+    readBinaryFile, writeBinaryFile, writeBinaryFiles, readStoredFile, getOpfsRoot, fileExists
 } from '../opfs.js';
 import {
     parseSaveGame, parsePlayers, createSerializer, createPlayersSerializer, removePlayerScores
 } from '../formats/index.js';
-import { getSaveFileName, PLAYERS_FILE, HISTORY_FILE, SAVES_LOCK, Actor, ActorNames } from './constants.js';
+import { getSaveFileName, PLAYERS_FILE, HISTORY_FILE, SAVES_LOCK } from './constants.js';
 
 /**
  * @typedef {Object} SaveSlot
@@ -58,19 +49,6 @@ async function loadPlayers() {
  */
 export function clearPlayersCache() {
     playersCache = null;
-}
-
-/**
- * Get player name by index
- * @param {number} index - Player index in Players.gsi
- * @returns {Promise<string|null>}
- */
-async function getPlayerName(index) {
-    const players = await loadPlayers();
-    if (!players || index < 0 || index >= players.players.length) {
-        return null;
-    }
-    return players.players[index].name;
 }
 
 /**
@@ -195,16 +173,15 @@ export async function loadSaveSlot(slotNumber) {
  * Save changes to a save slot
  * @param {number} slotNumber - Slot number (0-9)
  * @param {ArrayBuffer} buffer - Modified buffer to save
- * @param {boolean} [silent=false] - If true, don't show toast
  * @returns {Promise<boolean>}
  */
-export async function saveSaveSlot(slotNumber, buffer, silent = false) {
+export async function saveSaveSlot(slotNumber, buffer) {
     if (slotNumber < 0 || slotNumber > 9) {
         throw new Error('Invalid slot number');
     }
 
     const fileName = getSaveFileName(slotNumber);
-    const success = await writeBinaryFile(fileName, buffer, silent, 'Save updated');
+    const success = await writeBinaryFile(fileName, buffer);
     if (success) {
         window.dispatchEvent(new CustomEvent('opfs-save-slot-written', {
             detail: { slot: slotNumber }
@@ -327,8 +304,7 @@ export async function updateSaveSlot(slotNumber, updates) {
         return slot;
     }
 
-    // Routine autosaves stay quiet. Storage errors still surface in the editor.
-    const success = await saveSaveSlot(slotNumber, newBuffer, true);
+    const success = await saveSaveSlot(slotNumber, newBuffer);
     if (!success) {
         console.error('Failed to save slot');
         return null;
@@ -336,15 +312,6 @@ export async function updateSaveSlot(slotNumber, updates) {
 
     // Re-load and return updated slot
     return await loadSaveSlot(slotNumber);
-}
-
-/**
- * Get all existing save slots (convenience function)
- * @returns {Promise<SaveSlot[]>}
- */
-export async function getExistingSaveSlots() {
-    const allSlots = await listSaveSlots();
-    return allSlots.filter(slot => slot.exists);
 }
 
 /**
@@ -372,7 +339,7 @@ export async function updatePlayerName(playerIndex, newName) {
 
     // Serialize and save
     const buffer = serializer.serialize();
-    const success = await writeBinaryFile(PLAYERS_FILE, buffer, true);
+    const success = await writeBinaryFile(PLAYERS_FILE, buffer);
 
     if (success) {
         // Clear cache so next load gets fresh data

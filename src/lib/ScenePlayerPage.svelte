@@ -123,20 +123,15 @@
 
             loadedFromServer = false;
             if (data) {
-                // Support both long keys (legacy) and short keys (new compact format)
-                const d = data;
-                const rawParts = d.participants ?? d.p ?? [];
-                if (!Array.isArray(rawParts) || rawParts.some(p => !p || typeof (p.n ?? p.displayName) !== 'string' || !Number.isInteger(p.c ?? p.charIndex))) {
+                const parts = data.p ?? [];
+                if (!Array.isArray(parts) || parts.some(p => !p || typeof p.n !== 'string' || !Number.isInteger(p.c))) {
                     return showError(invalid);
                 }
                 record = {
-                    animIndex: d.animIndex ?? d.a,
-                    participants: rawParts.map(p => ({
-                        displayName: p.displayName ?? p.n,
-                        charIndex: p.charIndex ?? p.c
-                    })),
-                    language: d.language ?? d.l,
-                    t: d.t
+                    animIndex: data.a,
+                    participants: parts.map(p => ({ displayName: p.n, charIndex: p.c })),
+                    language: data.l,
+                    t: data.t
                 };
             } else if (eventId) {
                 const local = ($memoryCompletions || []).find(c => c.eventId === eventId);
@@ -159,7 +154,7 @@
 
             animIndex = record.animIndex;
             participants = record.participants || [];
-            sceneLanguage = record.language || record.l || 'en';
+            sceneLanguage = record.language || 'en';
             sceneTimestamp = record.t || null;
             const language = sceneLanguage;
             title = AnimationTitles[animIndex] || `Animation #${animIndex}`;

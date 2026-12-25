@@ -7,7 +7,7 @@
     import {
         BuildingInfoInit, BuildingDisplayNames, BuildingVariants,
         MAX_SOUND, MAX_MOVE, MAX_MOOD, MAX_VARIANT,
-        BUILDING_SOUND_OFFSET, BUILDING_MOOD_SOUND_OFFSET,
+        BUILDING_SOUND_OFFSET,
         BuildingFlags, BuildingAnimationId, HAUS1_INDEX
     } from '../../core/savegame/buildingConstants.js';
     import { Actor } from '../../core/savegame/constants.js';

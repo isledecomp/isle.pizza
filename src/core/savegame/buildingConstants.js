@@ -4,9 +4,7 @@
  *   isle/LEGO1/lego/legoomni/include/legobuildingmanager.h
  */
 
-export const BUILDING_COUNT = 16;
 export const BUILDING_RECORD_SIZE = 10; // sound(4) + move(4) + mood(1) + counter(1)
-export const NEXT_VARIANT_SIZE = 1;
 
 // Field byte offsets within a 10-byte building record
 export const BuildingFieldOffsets = Object.freeze({
@@ -30,7 +28,6 @@ export const MAX_MOOD = 4;
 export const MAX_VARIANT = 5;
 
 export const BUILDING_SOUND_OFFSET = 60;
-export const BUILDING_MOOD_SOUND_OFFSET = 66;
 
 export const BuildingVariants = Object.freeze(['haus1', 'haus4', 'haus5', 'haus6', 'haus7']);
 export const HAUS1_INDEX = 12;

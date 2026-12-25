@@ -21,6 +21,7 @@ let configReady = false;
 
 // --- Sync state (localStorage) ---
 
+// Save uploads and settings changes can overlap in separate tabs, so each has its own key.
 const SYNC_STATE_KEY = 'isle-cloud-sync';
 const CONFIG_STATE_KEY = 'isle-cloud-config';
 const memoryState = new Map();
@@ -116,13 +117,6 @@ async function hashBuffer(buffer) {
 // --- Init ---
 
 export async function initCloudSync() {
-    // Save uploads and settings changes can overlap in separate tabs. Keep
-    // their keys independent, retaining any outstanding edit from older builds.
-    const { configOwner, configEdits, configVersion } = readState(SYNC_STATE_KEY);
-    if (configOwner && !readState(CONFIG_STATE_KEY).configVersion) {
-        writeState(CONFIG_STATE_KEY, { configOwner, configEdits, configVersion: configVersion || crypto.randomUUID() });
-    }
-
     // Configure can accept edits before the session lookup completes. Keep
     // those edits for this lookup only, never for a later sign-in.
     window.addEventListener('opfs-config-written', (e) => {
@@ -291,7 +285,7 @@ async function syncSaves() {
             for (const { filename, data, hash } of downloads) {
                 if (owner !== currentSession) return;
                 if (pendingFiles.has(filename)) continue;
-                if (!await writeBinaryFile(filename, base64ToArrayBuffer(data), true)) {
+                if (!await writeBinaryFile(filename, base64ToArrayBuffer(data))) {
                     throw new Error('Unable to store ' + filename);
                 }
                 if (filename === PLAYERS_FILE) clearPlayersCache();

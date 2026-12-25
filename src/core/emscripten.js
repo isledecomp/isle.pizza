@@ -45,7 +45,7 @@ export async function launchGame(multiplayer = null) {
 }
 
 async function prepareLaunchConfig(multiplayer) {
-    const write = saveSettings({ silent: true, multiplayer, sync: false }).catch(error => {
+    const write = saveSettings({ multiplayer, sync: false }).catch(error => {
         console.warn('Could not save launch settings', error);
         return false;
     });
