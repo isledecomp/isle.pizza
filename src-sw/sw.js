@@ -10,8 +10,8 @@ const { Strategy } = workbox.strategies;
 const { RangeRequestsPlugin } = workbox.rangeRequests;
 
 const precacheManifest = self.__WB_MANIFEST;
-// Precache the editor with the rest of this build. Workbox bypasses the
-// HTTP cache for revisioned entries, including save-editor.bin.
+// Precache the editor with the rest of this build. Workbox bypasses the HTTP cache
+// for revisioned entries, but not for files listed in dontCacheBustURLsMatching.
 precacheAndRoute(precacheManifest);
 cleanupOutdatedCaches();
 
@@ -48,7 +48,25 @@ registerRoute(
     }
 );
 
+const documentFiles = ["/pdf/comic.pdf", "/pdf/poster.pdf"];
+
+// Earlier versions precached the documents for everyone. Hand them to the existing
+// offline installs, so those stay complete without another download.
+async function keepDocumentsInstalled() {
+    const installs = (await caches.keys()).filter(name => name.startsWith('game-assets-'));
+    if (!installs.length) return;
+    for (const path of documentFiles) {
+        const response = await caches.match(path, { ignoreSearch: true });
+        if (!response) continue;
+        for (const name of installs) {
+            const cache = await caches.open(name);
+            if (!(await cache.match(path))) await cache.put(path, response.clone());
+        }
+    }
+}
+
 const gameFiles = [
+    ...documentFiles,
     "/LEGO/Scripts/CREDITS.SI", "/LEGO/Scripts/INTRO.SI", "/LEGO/Scripts/NOCD.SI", "/LEGO/Scripts/SNDANIM.SI",
     "/LEGO/Scripts/Act2/ACT2MAIN.SI", "/LEGO/Scripts/Act3/ACT3.SI", "/LEGO/Scripts/Build/COPTER.SI",
     "/LEGO/Scripts/Build/DUNECAR.SI", "/LEGO/Scripts/Build/JETSKI.SI", "/LEGO/Scripts/Build/RACECAR.SI",
@@ -185,12 +203,13 @@ async function checkCacheStatus(language, hdTextures, siFiles, client, requestId
 }
 
 registerRoute(
-    ({ url }) => url.pathname.startsWith('/LEGO/'),
+    ({ url }) => url.pathname.startsWith('/LEGO/') || (url.origin === self.location.origin && documentFiles.includes(url.pathname)),
     new LegoCacheStrategy()
 );
 
 self.addEventListener('install', event => {
     event.waitUntil(retainPreviousGameFiles());
+    event.waitUntil(keepDocumentsInstalled().catch(error => console.warn('Could not keep the documents for offline play:', error)));
     self.skipWaiting();
 });
 

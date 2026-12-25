@@ -3,10 +3,15 @@ import { join, relative } from 'path';
 import { defineConfig } from 'vite';
 import { svelte } from '@sveltejs/vite-plugin-svelte';
 import siteConfig from './site.config.js';
+import { contentHash } from './scripts/content-hash.js';
 
 const buildTime = new Date().toISOString().replace('T', ' ').replace(/\.\d{3}Z$/, ' UTC');
 const buildVersion = process.env.BUILD_VERSION || null;
 const homeTitle = readFileSync(new URL('./index.html', import.meta.url), 'utf8').match(/<title>([^<]*)<\/title>/)[1];
+
+// The build stores the save editor assets under this name (see scripts/hash-isle.js).
+const saveEditorFile = new URL('./save-editor.bin', import.meta.url);
+const saveEditorAssets = existsSync(saveEditorFile) ? `/save-editor.${contentHash(readFileSync(saveEditorFile))}.bin` : '/save-editor.bin';
 
 const gameFiles = {
   name: 'game-files',
@@ -43,7 +48,8 @@ export default defineConfig(({ mode }) => ({
     __BUILD_VERSION__: mode === 'development' ? null : JSON.stringify(buildVersion),
     __RELAY_URL__: JSON.stringify(siteConfig.relayUrl),
     __API_URL__: JSON.stringify(siteConfig.apiUrl),
-    __HOME_TITLE__: JSON.stringify(homeTitle)
+    __HOME_TITLE__: JSON.stringify(homeTitle),
+    __SAVE_EDITOR_ASSETS__: JSON.stringify(mode === 'development' ? '/save-editor.bin' : saveEditorAssets)
   },
   worker: {
     rollupOptions: {

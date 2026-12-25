@@ -129,7 +129,7 @@ find . -type f | sort | while read -r file; do
     key="${R2_PREFIX}${file}"
     ct=$(get_content_type "$file")
     case "$file" in
-        isle.*.js|isle.*.wasm) cc="public, max-age=31536000, immutable" ;;
+        isle.*.js|isle.*.wasm|app.*.js|index.*.css|save-editor.*.bin) cc="public, max-age=31536000, immutable" ;;
         *.html|*.js|*.json|*.css) cc="no-cache" ;;
         *) cc="" ;;
     esac
