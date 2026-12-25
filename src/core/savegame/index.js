@@ -17,7 +17,6 @@ import { getSaveFileName, PLAYERS_FILE, HISTORY_FILE, SAVES_LOCK } from './const
  * @typedef {Object} SaveSlot
  * @property {number} slotNumber - Slot number (0-9)
  * @property {boolean} exists - Whether the save file exists
- * @property {string} fileName - Save file name
  * @property {Object|null} header - Parsed header data
  * @property {Object|null} missions - Mission scores
  * @property {Map|null} variables - Parsed variables (name -> { value, nameOffset, valueOffset, valueLength })
@@ -52,72 +51,46 @@ export function clearPlayersCache() {
 }
 
 /**
+ * Build a slot from its save file. Without a buffer, all save data is null.
+ */
+function createSlot(slotNumber, exists, buffer, players) {
+    const save = buffer ? parseSaveGame(buffer) : null;
+    return {
+        slotNumber,
+        exists,
+        header: save?.header ?? null,
+        missions: save?.missions ?? null,
+        variables: save?.variables ?? null,
+        act1State: save?.act1State ?? null,
+        characters: save?.characters ?? null,
+        plants: save?.plants ?? null,
+        buildings: save?.buildings ?? null,
+        nextVariant: save?.nextVariant ?? null,
+        // Players.gsi lists the players in the same order as their save files
+        playerName: save ? players?.players[slotNumber]?.name ?? null : null,
+        buffer
+    };
+}
+
+/**
  * List all save slots (0-9) with basic info
  * @returns {Promise<SaveSlot[]>}
  */
 export async function listSaveSlots() {
+    const players = await loadPlayers();
     const slots = [];
-
-    // First load players to resolve names
-    await loadPlayers();
 
     for (let i = 0; i < 10; i++) {
         const fileName = getSaveFileName(i);
         const exists = await fileExists(fileName);
+        const buffer = exists ? await readBinaryFile(fileName) : null;
 
-        const slot = {
-            slotNumber: i,
-            exists,
-            fileName,
-            header: null,
-            missions: null,
-            variables: null,
-            act1State: null,
-            characters: null,
-            charactersOffset: null,
-            plants: null,
-            plantsOffset: null,
-            buildings: null,
-            buildingsOffset: null,
-            nextVariant: null,
-            nextVariantOffset: null,
-            playerName: null,
-            buffer: null
-        };
-
-        if (exists) {
-            try {
-                const buffer = await readBinaryFile(fileName);
-                if (buffer) {
-                    const parsed = parseSaveGame(buffer);
-                    slot.header = parsed.header;
-                    slot.missions = parsed.missions;
-                    slot.variables = parsed.variables;
-                    slot.act1State = parsed.act1State || null;
-                    slot.characters = parsed.characters || null;
-                    slot.charactersOffset = parsed.charactersOffset || null;
-                    slot.plants = parsed.plants || null;
-                    slot.plantsOffset = parsed.plantsOffset || null;
-                    slot.buildings = parsed.buildings || null;
-                    slot.buildingsOffset = parsed.buildingsOffset || null;
-                    slot.nextVariant = parsed.nextVariant ?? null;
-                    slot.nextVariantOffset = parsed.nextVariantOffset || null;
-                    slot.buffer = buffer;
-
-                    // Try to get player name
-                    // The playerId in the save file corresponds to an index in Players.gsi
-                    // Actually, we need to match by looking at order - player names are stored
-                    // in order of most recently played, so we just use the index
-                    if (playersCache && i < playersCache.players.length && playersCache.players[i]) {
-                        slot.playerName = playersCache.players[i].name;
-                    }
-                }
-            } catch (e) {
-                console.error(`Failed to parse save slot ${i}:`, e);
-            }
+        try {
+            slots.push(createSlot(i, exists, buffer, players));
+        } catch (e) {
+            console.error(`Failed to parse save slot ${i}:`, e);
+            slots.push(createSlot(i, exists, null, players));
         }
-
-        slots.push(slot);
     }
 
     return slots;
@@ -133,40 +106,12 @@ export async function loadSaveSlot(slotNumber) {
         throw new Error('Invalid slot number');
     }
 
-    const fileName = getSaveFileName(slotNumber);
-    const buffer = await readBinaryFile(fileName);
-
+    const buffer = await readBinaryFile(getSaveFileName(slotNumber));
     if (!buffer) {
         return null;
     }
 
-    const parsed = parseSaveGame(buffer);
-    const players = await loadPlayers();
-
-    let playerName = null;
-    if (players && slotNumber < players.players.length && players.players[slotNumber]) {
-        playerName = players.players[slotNumber].name;
-    }
-
-    return {
-        slotNumber,
-        exists: true,
-        fileName,
-        header: parsed.header,
-        missions: parsed.missions,
-        variables: parsed.variables,
-        act1State: parsed.act1State || null,
-        characters: parsed.characters || null,
-        charactersOffset: parsed.charactersOffset || null,
-        plants: parsed.plants || null,
-        plantsOffset: parsed.plantsOffset || null,
-        buildings: parsed.buildings || null,
-        buildingsOffset: parsed.buildingsOffset || null,
-        nextVariant: parsed.nextVariant ?? null,
-        nextVariantOffset: parsed.nextVariantOffset || null,
-        playerName,
-        buffer
-    };
+    return createSlot(slotNumber, true, buffer, await loadPlayers());
 }
 
 /**
@@ -193,118 +138,50 @@ export async function saveSaveSlot(slotNumber, buffer) {
 /**
  * Update a save slot with specific changes
  * @param {number} slotNumber - Slot number (0-9)
- * @param {Object} updates - Updates to apply
+ * @param {Object} updates - Updates to apply, each a single change or an array of them
  * @param {Object} [updates.header] - Header updates (currentAct, actorId)
- * @param {Object} [updates.missionScore] - Single mission score update
+ * @param {Object} [updates.missionScore] - Mission score, a missing state is added
+ * @param {Object} [updates.variable]
+ * @param {Object|Object[]} [updates.character]
+ * @param {Object|Object[]} [updates.plant]
+ * @param {Object|Object[]} [updates.building]
+ * @param {number} [updates.nextVariant]
+ * @param {Object} [updates.texture]
  * @returns {Promise<SaveSlot|null>} - Updated slot data
  */
 export async function updateSaveSlot(slotNumber, updates) {
     const slot = await loadSaveSlot(slotNumber);
-    if (!slot || !slot.buffer) {
+    if (!slot) {
         console.error('Failed to load save slot');
         return null;
     }
 
-    const serializer = createSerializer(slot.buffer);
-    let newBuffer = slot.buffer;
-    let modified = false;
-
-    // Apply header updates
-    if (updates.header) {
-        newBuffer = serializer.updateHeader(updates.header);
-        modified = true;
-    }
-
-    // Apply mission score update
-    if (updates.missionScore) {
-        const { missionType, actorId, scoreType, value } = updates.missionScore;
-        // Create new serializer with current buffer state
-        const scoreSerializer = createSerializer(newBuffer);
-        // updateMissionScore will add missing states automatically
-        const result = scoreSerializer.updateMissionScore(missionType, actorId, scoreType, value);
-        if (result) {
-            newBuffer = result;
-            modified = true;
+    let buffer = slot.buffer;
+    const apply = (changes, update) => {
+        for (const change of [changes ?? []].flat()) {
+            buffer = update(createSerializer(buffer), change) ?? buffer;
         }
-    }
+    };
 
-    // Apply variable update
-    if (updates.variable) {
-        const { name, value } = updates.variable;
-        const varSerializer = createSerializer(newBuffer);
-        const result = varSerializer.updateVariable(name, value);
-        if (result) {
-            newBuffer = result;
-            modified = true;
-        }
-    }
-
-    // Apply character update(s)
-    if (updates.character) {
-        const entries = Array.isArray(updates.character) ? updates.character : [updates.character];
-        for (const { characterIndex, field, value } of entries) {
-            const charSerializer = createSerializer(newBuffer);
-            const result = charSerializer.updateCharacter(characterIndex, field, value);
-            if (result) {
-                newBuffer = result;
-                modified = true;
-            }
-        }
-    }
-
-    // Apply plant update(s)
-    if (updates.plant) {
-        const entries = Array.isArray(updates.plant) ? updates.plant : [updates.plant];
-        for (const { plantIndex, field, value } of entries) {
-            const plantSerializer = createSerializer(newBuffer);
-            const result = plantSerializer.updatePlant(plantIndex, field, value);
-            if (result) {
-                newBuffer = result;
-                modified = true;
-            }
-        }
-    }
-
-    // Apply building update(s)
-    if (updates.building) {
-        const entries = Array.isArray(updates.building) ? updates.building : [updates.building];
-        for (const { buildingIndex, field, value } of entries) {
-            const buildingSerializer = createSerializer(newBuffer);
-            const result = buildingSerializer.updateBuilding(buildingIndex, field, value);
-            if (result) {
-                newBuffer = result;
-                modified = true;
-            }
-        }
-    }
-
-    // Apply nextVariant update
-    if (updates.nextVariant !== undefined) {
-        const variantSerializer = createSerializer(newBuffer);
-        const result = variantSerializer.updateNextVariant(updates.nextVariant);
-        if (result) {
-            newBuffer = result;
-            modified = true;
-        }
-    }
-
-    // Apply texture update
-    if (updates.texture) {
-        const { textureName, textureData } = updates.texture;
-        const texSerializer = createSerializer(newBuffer);
-        const result = texSerializer.updateAct1Texture(textureName, textureData);
-        if (result) {
-            newBuffer = result;
-            modified = true;
-        }
-    }
+    apply(updates.header, (save, header) => save.updateHeader(header));
+    apply(updates.missionScore, (save, { missionType, actorId, scoreType, value }) =>
+        save.updateMissionScore(missionType, actorId, scoreType, value));
+    apply(updates.variable, (save, { name, value }) => save.updateVariable(name, value));
+    apply(updates.character, (save, { characterIndex, field, value }) =>
+        save.updateCharacter(characterIndex, field, value));
+    apply(updates.plant, (save, { plantIndex, field, value }) => save.updatePlant(plantIndex, field, value));
+    apply(updates.building, (save, { buildingIndex, field, value }) =>
+        save.updateBuilding(buildingIndex, field, value));
+    apply(updates.nextVariant, (save, variant) => save.updateNextVariant(variant));
+    apply(updates.texture, (save, { textureName, textureData }) =>
+        save.updateAct1Texture(textureName, textureData));
 
     // Only save if something was actually modified
-    if (!modified) {
+    if (buffer === slot.buffer) {
         return slot;
     }
 
-    const success = await saveSaveSlot(slotNumber, newBuffer);
+    const success = await saveSaveSlot(slotNumber, buffer);
     if (!success) {
         console.error('Failed to save slot');
         return null;

@@ -17,25 +17,6 @@ import { trimLODSuffix, stripStar } from '../animation/stringUtils.js';
 /** Lowercase name with leading '*' stripped — used as the canonical key for actors/props. */
 const canonicalize = (name) => stripStar(name).toLowerCase();
 
-/**
- * Map from animation node names (lowercased) to character part group names.
- * Used to resolve animation tree nodes to the OGL Transform groups created
- * by assembleCharacterParts().
- */
-const ANIM_NODE_TO_PART = {
-    'body': 'part_body',
-    'infohat': 'part_infohat',
-    'infogron': 'part_infogron',
-    'head': 'part_head',
-    'arm-lft': 'part_arm-lft',
-    'arm-rt': 'part_arm-rt',
-    'claw-lft': 'part_claw-lft',
-    'claw-rt': 'part_claw-rt',
-    'leg-lft': 'part_leg-lft',
-    'leg-rt': 'part_leg-rt',
-};
-
-
 export class ScenePlayerRenderer extends BaseRenderer {
     constructor(canvas) {
         const rect = canvas.getBoundingClientRect();
@@ -144,10 +125,10 @@ export class ScenePlayerRenderer extends BaseRenderer {
         container.name = canonicalName;
 
         const partMap = new Map();
-        for (const [partName, partGroup] of parts) {
+        parts.forEach(partGroup => {
             container.addChild(partGroup);
-            partMap.set(partName, partGroup);
-        }
+            partMap.set(partGroup.name, partGroup);
+        });
 
         this.modelGroup.addChild(container);
         this._actorContainers.set(canonicalName, partMap);
@@ -211,14 +192,10 @@ export class ScenePlayerRenderer extends BaseRenderer {
         }
 
         const canonicalName = canonicalize(rawName);
-        let matched = null;
 
         // 1. Character body part? Scoped to parent context (character container),
         //    matching the backend's FindChildROI.
-        const partName = ANIM_NODE_TO_PART[canonicalName];
-        if (partName) {
-            matched = this._findChildByName(parentOGL, partName);
-        }
+        let matched = this._findChildByName(parentOGL, `part_${canonicalName}`);
 
         // 2. Child of parent OGL Transform? (handles duplicate names via context)
         if (!matched) {

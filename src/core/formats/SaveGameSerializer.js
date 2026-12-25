@@ -398,17 +398,8 @@ export class SaveGameSerializer {
      * @returns {ArrayBuffer} - Modified buffer
      */
     updateCharacter(characterIndex, field, value) {
-        const workingBuffer = this.createCopy();
-        const view = new DataView(workingBuffer);
-        const offset = this.parsed.charactersOffset + (characterIndex * CHARACTER_RECORD_SIZE) + CharacterFieldOffsets[field];
-
-        if (field === 'sound' || field === 'move') {
-            view.setInt32(offset, value, true);
-        } else {
-            view.setUint8(offset, value);
-        }
-
-        return workingBuffer;
+        const record = this.parsed.charactersOffset + characterIndex * CHARACTER_RECORD_SIZE;
+        return this.updateRecordField(record + CharacterFieldOffsets[field], field, value);
     }
 
     /**
@@ -419,19 +410,8 @@ export class SaveGameSerializer {
      * @returns {ArrayBuffer} - Modified buffer
      */
     updatePlant(plantIndex, field, value) {
-        const workingBuffer = this.createCopy();
-        const view = new DataView(workingBuffer);
-        const offset = this.parsed.plantsOffset + (plantIndex * PLANT_RECORD_SIZE) + PlantFieldOffsets[field];
-
-        if (field === 'sound' || field === 'move') {
-            view.setUint32(offset, value, true);
-        } else if (field === 'counter') {
-            view.setInt8(offset, value);
-        } else {
-            view.setUint8(offset, value);
-        }
-
-        return workingBuffer;
+        const record = this.parsed.plantsOffset + plantIndex * PLANT_RECORD_SIZE;
+        return this.updateRecordField(record + PlantFieldOffsets[field], field, value);
     }
 
     /**
@@ -442,14 +422,20 @@ export class SaveGameSerializer {
      * @returns {ArrayBuffer} - Modified buffer
      */
     updateBuilding(buildingIndex, field, value) {
+        const record = this.parsed.buildingsOffset + buildingIndex * BUILDING_RECORD_SIZE;
+        return this.updateRecordField(record + BuildingFieldOffsets[field], field, value);
+    }
+
+    /**
+     * Update a field of a character, plant or building record.
+     * Sound and move are 32-bit, all other fields are one byte.
+     */
+    updateRecordField(offset, field, value) {
         const workingBuffer = this.createCopy();
         const view = new DataView(workingBuffer);
-        const offset = this.parsed.buildingsOffset + (buildingIndex * BUILDING_RECORD_SIZE) + BuildingFieldOffsets[field];
 
         if (field === 'sound' || field === 'move') {
             view.setUint32(offset, value, true);
-        } else if (field === 'counter') {
-            view.setInt8(offset, value);
         } else {
             view.setUint8(offset, value);
         }
