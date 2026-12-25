@@ -63,7 +63,7 @@ const textureFiles = [
 const artworkVersions = new Map([
     ...revisedTextures.map(name => [texturePath(name), 'a5cac5e8']),
     ...previousTextures.map(name => [texturePath(name), '6dd22d8b']),
-    ['/LEGO/extra/widescreen.si', '6dd22d8b']
+    ['/LEGO/extra/widescreen.si', 'fd6799ab']
 ]);
 const offlinePath = path => {
     const version = artworkVersions.get(path);
