@@ -1,5 +1,6 @@
 <script>
     import { onMount } from 'svelte';
+    import { textureToCanvas } from '../../core/rendering/textureCanvas.js';
     import { quantizeImage, squareTexture } from '../../core/savegame/imageQuantizer.js';
     import { saveCustomTexture, listCustomTextures, deleteCustomTexture } from '../../core/savegame/textureStorage.js';
     import Carousel from '../Carousel.svelte';
@@ -30,7 +31,7 @@
     function initDefaults(source) {
         defaultTextures = source.map(tex => ({
             ...tex,
-            dataUrl: textureToDataUrl(tex)
+            dataUrl: textureToCanvas(tex).toDataURL()
         }));
         if (defaultTextures.length > 0) {
             targetWidth = defaultTextures[0].width;
@@ -43,32 +44,12 @@
             const stored = await listCustomTextures(textureInfo.textureName);
             customTextures = stored.map(tex => ({
                 ...tex,
-                dataUrl: textureToDataUrl(tex)
+                dataUrl: textureToCanvas(tex).toDataURL()
             }));
         } catch (e) {
             console.error('Failed to load custom textures:', e);
             customTextures = [];
         }
-    }
-
-    function textureToDataUrl(tex) {
-        const canvas = document.createElement('canvas');
-        canvas.width = tex.width;
-        canvas.height = tex.height;
-        const ctx = canvas.getContext('2d');
-        const imageData = ctx.createImageData(tex.width, tex.height);
-
-        for (let i = 0; i < tex.pixels.length; i++) {
-            const colorIdx = tex.pixels[i];
-            const color = tex.palette[colorIdx] || { r: 0, g: 0, b: 0 };
-            imageData.data[i * 4 + 0] = color.r;
-            imageData.data[i * 4 + 1] = color.g;
-            imageData.data[i * 4 + 2] = color.b;
-            imageData.data[i * 4 + 3] = 255;
-        }
-
-        ctx.putImageData(imageData, 0, 0);
-        return canvas.toDataURL();
     }
 
     function applyTexture(tex) {

@@ -2,6 +2,7 @@ import { Transform, Mesh, Texture } from 'ogl';
 import { Vec3 } from 'ogl/src/math/Vec3.js';
 import { Raycast } from 'ogl/src/extras/Raycast.js';
 import { BaseRenderer } from './BaseRenderer.js';
+import { textureToCanvas } from './textureCanvas.js';
 
 /**
  * Renderer for LEGO Island WDB models with mutable canvas textures.
@@ -34,7 +35,9 @@ export class WdbModelRenderer extends BaseRenderer {
 
         const lod = roiData.lods[0];
 
-        this.textureCanvas = this.createTextureCanvas(textureData);
+        this.textureCanvas = textureToCanvas(textureData);
+        this.baseImageData = this.textureCanvas.getContext('2d')
+            .getImageData(0, 0, textureData.width, textureData.height);
         this.texture = new Texture(this.gl, {
             image: this.textureCanvas,
             minFilter: this.gl.LINEAR,
@@ -64,27 +67,6 @@ export class WdbModelRenderer extends BaseRenderer {
         this.glRenderer.render({ scene: this.scene, camera: this.camera });
     }
 
-    createTextureCanvas(textureData) {
-        const canvas = document.createElement('canvas');
-        canvas.width = textureData.width;
-        canvas.height = textureData.height;
-        const ctx = canvas.getContext('2d');
-
-        const imageData = ctx.createImageData(textureData.width, textureData.height);
-        for (let i = 0; i < textureData.pixels.length; i++) {
-            const colorIdx = textureData.pixels[i];
-            const color = textureData.palette[colorIdx] || { r: 0, g: 0, b: 0 };
-            imageData.data[i * 4 + 0] = color.r;
-            imageData.data[i * 4 + 1] = color.g;
-            imageData.data[i * 4 + 2] = color.b;
-            imageData.data[i * 4 + 3] = 255;
-        }
-        ctx.putImageData(imageData, 0, 0);
-
-        this.baseImageData = ctx.getImageData(0, 0, textureData.width, textureData.height);
-        return canvas;
-    }
-
     dispose() {
         if (this.texture) {
             this.gl.deleteTexture(this.texture.texture);
@@ -96,13 +78,7 @@ export class WdbModelRenderer extends BaseRenderer {
     raycastUV(event) {
         if (!this.texturedMesh) return null;
 
-        const rect = this.canvas.getBoundingClientRect();
-        const mouse = [
-            ((event.clientX - rect.left) / rect.width) * 2 - 1,
-            -(((event.clientY - rect.top) / rect.height) * 2 - 1),
-        ];
-
-        this._raycast.castMouse(this.camera, mouse);
+        this._raycast.castMouse(this.camera, this.getMousePosition(event));
         const hits = this._raycast.intersectMeshes([this.texturedMesh], {
             cullFace: false,
             includeUV: true,

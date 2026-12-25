@@ -1,3 +1,4 @@
+import { AnimationParser } from './AnimationParser.js';
 import { BinaryReader } from './BinaryReader.js';
 
 /**
@@ -39,7 +40,7 @@ export class WdbParser {
 
     parseWorldEntry() {
         const nameLen = this.reader.readS32();
-        const name = this.reader.readString(nameLen).replace(/\0/g, '');
+        const name = this.readCleanString(nameLen);
 
         // Parse parts
         const numParts = this.reader.readS32();
@@ -60,7 +61,7 @@ export class WdbParser {
 
     parsePartReference() {
         const nameLen = this.reader.readU32();
-        const name = this.reader.readString(nameLen).replace(/\0/g, '');
+        const name = this.readCleanString(nameLen);
         const dataLength = this.reader.readU32();
         const dataOffset = this.reader.readU32();
         return { name, dataLength, dataOffset };
@@ -68,11 +69,11 @@ export class WdbParser {
 
     parseModelEntry() {
         const nameLen = this.reader.readU32();
-        const name = this.reader.readString(nameLen).replace(/\0/g, '');
+        const name = this.readCleanString(nameLen);
         const dataLength = this.reader.readU32();
         const dataOffset = this.reader.readU32();
         const presenterLen = this.reader.readU32();
-        const presenter = this.reader.readString(presenterLen).replace(/\0/g, '');
+        const presenter = this.readCleanString(presenterLen);
         const location = this.readVertex3();
         const direction = this.readVertex3();
         const up = this.readVertex3();
@@ -113,7 +114,7 @@ export class WdbParser {
             const nameLen = this.reader.readU32();
             const name = this.readCleanString(nameLen);
             const numLods = this.reader.readU32();
-            const roiInfoOffset = this.reader.readU32();
+            this.reader.skip(4); // roi info offset
 
             const lods = [];
             for (let j = 0; j < numLods; j++) {
@@ -170,112 +171,22 @@ export class WdbParser {
     }
 
     parseModelAnim() {
+        const parser = new AnimationParser(this.reader);
         const numActors = this.reader.readU32();
         const actors = [];
-
         for (let i = 0; i < numActors; i++) {
-            const nameLen = this.reader.readU32();
-            if (nameLen > 0) {
-                const name = this.readCleanString(nameLen);
-                const actorType = this.reader.readU32();
-                actors.push({ name, actorType });
-            }
+            actors.push(parser.parseActorEntry());
         }
 
         const duration = this.reader.readS32();
-        const rootNode = this.parseAnimTreeNode();
+        const rootNode = parser.parseTreeNode();
 
         return { actors, duration, rootNode };
     }
 
-    parseAnimTreeNode() {
-        const data = this.parseAnimNodeData();
-        const numChildren = this.reader.readU32();
-        const children = [];
-
-        for (let i = 0; i < numChildren; i++) {
-            children.push(this.parseAnimTreeNode());
-        }
-
-        return { data, children };
-    }
-
-    parseAnimNodeData() {
-        const nameLen = this.reader.readU32();
-        const name = nameLen > 0 ? this.readCleanString(nameLen) : '';
-
-        // Translation keys
-        const numTranslationKeys = this.reader.readU16();
-        const translationKeys = [];
-        for (let i = 0; i < numTranslationKeys; i++) {
-            translationKeys.push(this.parseTranslationKey());
-        }
-
-        // Rotation keys
-        const numRotationKeys = this.reader.readU16();
-        const rotationKeys = [];
-        for (let i = 0; i < numRotationKeys; i++) {
-            rotationKeys.push(this.parseRotationKey());
-        }
-
-        // Scale keys
-        const numScaleKeys = this.reader.readU16();
-        const scaleKeys = [];
-        for (let i = 0; i < numScaleKeys; i++) {
-            scaleKeys.push(this.parseScaleKey());
-        }
-
-        // Morph keys
-        const numMorphKeys = this.reader.readU16();
-        const morphKeys = [];
-        for (let i = 0; i < numMorphKeys; i++) {
-            morphKeys.push(this.parseMorphKey());
-        }
-
-        return { name, translationKeys, rotationKeys, scaleKeys, morphKeys };
-    }
-
-    parseAnimKey() {
-        const timeAndFlags = this.reader.readS32();
-        const time = timeAndFlags & 0xFFFFFF;
-        const flags = (timeAndFlags >> 24) & 0xFF;
-        return { time, flags };
-    }
-
-    parseTranslationKey() {
-        const key = this.parseAnimKey();
-        const x = this.reader.readF32();
-        const y = this.reader.readF32();
-        const z = this.reader.readF32();
-        return { ...key, x, y, z };
-    }
-
-    parseRotationKey() {
-        const key = this.parseAnimKey();
-        const angle = this.reader.readF32(); // w component
-        const x = this.reader.readF32();
-        const y = this.reader.readF32();
-        const z = this.reader.readF32();
-        return { ...key, angle, x, y, z };
-    }
-
-    parseScaleKey() {
-        const key = this.parseAnimKey();
-        const x = this.reader.readF32();
-        const y = this.reader.readF32();
-        const z = this.reader.readF32();
-        return { ...key, x, y, z };
-    }
-
-    parseMorphKey() {
-        const key = this.parseAnimKey();
-        const visible = this.reader.readU8();
-        return { ...key, visible };
-    }
-
     parseRoi() {
         const nameLen = this.reader.readU32();
-        const name = this.reader.readString(nameLen).replace(/\0/g, '');
+        const name = this.readCleanString(nameLen);
 
         // Bounding sphere
         const boundingSphere = {
@@ -300,7 +211,7 @@ export class WdbParser {
         if (sharedLodList === 0) {
             const numLods = this.reader.readU32();
             if (numLods > 0) {
-                const nextRoiOffset = this.reader.readU32();
+                this.reader.skip(4); // next roi offset
                 for (let i = 0; i < numLods; i++) {
                     lods.push(this.parseLod());
                 }
@@ -438,10 +349,8 @@ export class WdbParser {
             let name = this.readCleanString(nameLen).toLowerCase();
 
             // Handle '^' prefix (hi-res/lo-res pair)
-            let hasHighRes = false;
             if (name.startsWith('^')) {
                 name = name.substring(1);
-                hasHighRes = true;
                 // Read hi-res texture
                 const hiRes = this.parseLegoImage();
                 // Skip lo-res texture

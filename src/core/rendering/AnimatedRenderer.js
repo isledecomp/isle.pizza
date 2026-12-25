@@ -9,10 +9,7 @@ import {
     SimpleAnimationMixer, AnimationClip,
     QuaternionTrack, LoopOnce,
 } from './AnimationMixer.js';
-import {
-    evaluateRotation, evaluateTranslation, evaluateScale,
-    evaluateLocalTransform,
-} from '../animation/keyframeEval.js';
+import { evaluateLocalTransform } from '../animation/keyframeEval.js';
 
 /**
  * Intermediate renderer for LEGO models with animation support.
@@ -65,26 +62,6 @@ export class AnimatedRenderer extends BaseRenderer {
         for (const child of node.children) {
             this.collectKeyframeTimes(child, timesSet);
         }
-    }
-
-    /**
-     * Evaluate rotation keyframes at a given time.
-     * Delegates to the shared keyframe evaluation module.
-     * @returns {Mat4} Rotation matrix
-     */
-    evaluateRotation(keys, time) {
-        return evaluateRotation(keys, time);
-    }
-
-    /**
-     * Interpolate translation or scale keyframes at a given time.
-     * Delegates to the shared keyframe evaluation module.
-     * @returns {Vec3|null}
-     */
-    interpolateVertex(keys, time, isTranslation) {
-        return isTranslation
-            ? evaluateTranslation(keys, time)
-            : evaluateScale(keys, time);
     }
 
     // ─── Click Animation ─────────────────────────────────────────────
@@ -175,8 +152,7 @@ export class AnimatedRenderer extends BaseRenderer {
 
         let mat = new Mat4();
         for (const n of path) {
-            const local = this.evaluateLocalTransform(n.data, time);
-            mat.multiply(local);
+            mat.multiply(evaluateLocalTransform(n.data, time));
         }
         return mat;
     }
@@ -189,10 +165,6 @@ export class AnimatedRenderer extends BaseRenderer {
         }
         path.pop();
         return false;
-    }
-
-    evaluateLocalTransform(data, time) {
-        return evaluateLocalTransform(data, time);
     }
 
     // ─── Scene Management ────────────────────────────────────────────

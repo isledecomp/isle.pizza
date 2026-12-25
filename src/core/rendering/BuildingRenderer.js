@@ -1,6 +1,5 @@
-import { Transform, Mesh } from 'ogl';
+import { Transform } from 'ogl';
 import { Vec3 } from 'ogl/src/math/Vec3.js';
-import { LegoColors } from '../savegame/constants.js';
 import { AnimatedRenderer } from './AnimatedRenderer.js';
 
 /**
@@ -26,20 +25,8 @@ export class BuildingRenderer extends AnimatedRenderer {
 
         this.modelGroup = new Transform();
 
-        const colorEntry = LegoColors['lego white'] || { r: 255, g: 255, b: 255 };
-        const fallbackColor = [colorEntry.r / 255, colorEntry.g / 255, colorEntry.b / 255];
-
         for (const roi of rois) {
-            const lods = roi.lods || [];
-            if (lods.length === 0) continue;
-
-            const lod = lods[lods.length - 1];
-            for (const mesh of lod.meshes) {
-                const geometry = this.createGeometry(mesh, lod);
-                if (!geometry) continue;
-                const program = this.createMeshProgram(mesh, fallbackColor);
-                this.modelGroup.addChild(new Mesh(this.gl, { geometry, program }));
-            }
+            this.addLodMeshes(roi.lods, this.modelGroup);
         }
 
         this.centerAndScaleModel(2.5);

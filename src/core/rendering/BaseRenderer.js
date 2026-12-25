@@ -5,7 +5,8 @@ import { Quat } from 'ogl/src/math/Quat.js';
 import { LAMBERT_VERTEX, LAMBERT_FRAGMENT, LIGHT_UNIFORMS } from './LambertShader.js';
 import { ActorInfoInit, ActorLODs, ActorLODFlags } from '../savegame/actorConstants.js';
 import { LegoColors } from '../savegame/constants.js';
-import { resolveLods, buildGlobalPartsMap, buildPartsMap } from '../formats/WdbParser.js';
+import { resolveLods, buildPartsMap } from '../formats/WdbParser.js';
+import { textureToCanvas } from './textureCanvas.js';
 
 /**
  * Base renderer providing shared OGL setup, texture creation,
@@ -148,31 +149,22 @@ export class BaseRenderer {
     }
 
     /**
+     * Convert a mouse event to the -1 to 1 canvas coordinates used for raycasting.
+     */
+    getMousePosition(event) {
+        const rect = this.canvas.getBoundingClientRect();
+        return [
+            ((event.clientX - rect.left) / rect.width) * 2 - 1,
+            -(((event.clientY - rect.top) / rect.height) * 2 - 1),
+        ];
+    }
+
+    /**
      * Create an OGL texture from parsed palette-indexed texture data.
      */
     createTexture(textureData) {
-        const w = textureData.width;
-        const h = textureData.height;
-        const canvas = typeof document !== 'undefined'
-            ? document.createElement('canvas')
-            : new OffscreenCanvas(w, h);
-        canvas.width = w;
-        canvas.height = h;
-        const ctx = canvas.getContext('2d');
-
-        const imageData = ctx.createImageData(w, h);
-        for (let i = 0; i < textureData.pixels.length; i++) {
-            const colorIdx = textureData.pixels[i];
-            const color = textureData.palette[colorIdx] || { r: 0, g: 0, b: 0 };
-            imageData.data[i * 4 + 0] = color.r;
-            imageData.data[i * 4 + 1] = color.g;
-            imageData.data[i * 4 + 2] = color.b;
-            imageData.data[i * 4 + 3] = 255;
-        }
-        ctx.putImageData(imageData, 0, 0);
-
-        const texture = new Texture(this.gl, {
-            image: canvas,
+        return new Texture(this.gl, {
+            image: textureToCanvas(textureData),
             minFilter: this.gl.NEAREST,
             magFilter: this.gl.NEAREST,
             wrapS: this.gl.REPEAT,
@@ -180,7 +172,6 @@ export class BaseRenderer {
             generateMipmaps: false,
             flipY: true,
         });
-        return texture;
     }
 
     /**
@@ -200,21 +191,16 @@ export class BaseRenderer {
     /**
      * Create an OGL Program (shader material) for a mesh.
      * @param {object} mesh - Mesh data with properties (textureName, color)
-     * @param {number[]|null} fallbackColor - [r, g, b] normalized, or null
      * @returns {Program}
      */
-    createMeshProgram(mesh, fallbackColor = null) {
+    createMeshProgram(mesh) {
         const meshTexName = mesh.properties?.textureName?.toLowerCase();
         if (meshTexName && this.textures.has(meshTexName)) {
             return this.createTexturedProgram(this.textures.get(meshTexName));
         }
 
-        const meshColor = mesh.properties?.color;
-        const color = meshColor
-            ? [meshColor.r / 255, meshColor.g / 255, meshColor.b / 255]
-            : (fallbackColor || [0.5, 0.5, 0.5]);
-
-        return this.createColoredProgram(color);
+        const { r, g, b } = mesh.properties.color;
+        return this.createColoredProgram([r / 255, g / 255, b / 255]);
     }
 
     /**
@@ -381,111 +367,103 @@ export class BaseRenderer {
     }
 
     /**
-     * Compute axis-aligned bounding box of a Transform hierarchy.
-     * Returns { min: Vec3, max: Vec3, center: Vec3, size: Vec3 }.
+     * Center the model and scale its longest side to scaleFactor.
+     * @param {number} scaleFactor
+     * @param {Transform[]} [measured] - Parts of the model to measure
      */
-    computeBoundingBox(transform) {
+    centerAndScaleModel(scaleFactor, measured = [this.modelGroup]) {
         const min = new Vec3(Infinity, Infinity, Infinity);
         const max = new Vec3(-Infinity, -Infinity, -Infinity);
 
-        transform.updateMatrixWorld(true);
-        this.expandBounds(transform, min, max);
-
-        const center = new Vec3(
-            (min[0] + max[0]) / 2,
-            (min[1] + max[1]) / 2,
-            (min[2] + max[2]) / 2,
-        );
-        const size = new Vec3(
-            max[0] - min[0],
-            max[1] - min[1],
-            max[2] - min[2],
-        );
-        return { min, max, center, size };
-    }
-
-    centerAndScaleModel(scaleFactor) {
-        if (!this.modelGroup) return;
-
-        const { center, size } = this.computeBoundingBox(this.modelGroup);
-
-        const maxDim = Math.max(size[0], size[1], size[2]);
-        if (maxDim > 0) {
-            const scale = scaleFactor / maxDim;
-            this.modelGroup.scale.set(scale, scale, scale);
-            this.modelGroup.position.set(
-                -center[0] * scale,
-                -center[1] * scale,
-                -center[2] * scale,
-            );
-        } else {
-            this.modelGroup.position.set(-center[0], -center[1], -center[2]);
+        this.modelGroup.updateMatrixWorld(true);
+        for (const transform of measured) {
+            this.expandBounds(transform, min, max);
         }
+
+        const maxDim = Math.max(max[0] - min[0], max[1] - min[1], max[2] - min[2]);
+        const scale = maxDim > 0 ? scaleFactor / maxDim : 1;
+        this.modelGroup.scale.set(scale, scale, scale);
+        this.modelGroup.position.set(
+            -((min[0] + max[0]) / 2) * scale,
+            -((min[1] + max[1]) / 2) * scale,
+            -((min[2] + max[2]) / 2) * scale,
+        );
     }
 
     // ─── Shared Character/Prop Assembly ─────────────────────────────
 
     /**
-     * Assemble the default 10-part character model for a given actor index.
-     * Uses default part/name indices (no character state customization).
+     * Assemble the 10-part character model for a given actor index.
      *
-     * Shared by ScenePlayerRenderer (scene character assembly) and ActorRenderer
-     * (character preview with customization via resolvePartName/resolveNameValue overrides).
+     * Shared by ScenePlayerRenderer (default look) and ActorRenderer
+     * (character preview with the look stored in a save file).
      *
      * @param {number} characterIndex - Index into ActorInfoInit
      * @param {Map} globalPartsMap - From buildGlobalPartsMap()
-     * @returns {Array<[string, Transform]>} Pairs of [partName, transformGroup]
+     * @param {object|null} [charState] - Character state from a save file, or null for the default look
+     * @returns {Transform[]} Part groups by part index, with holes for missing parts
      */
-    assembleCharacterParts(characterIndex, globalPartsMap) {
-        const actorInfo = ActorInfoInit[characterIndex];
-        const result = [];
+    assembleCharacterParts(characterIndex, globalPartsMap, charState = null) {
+        const partGroups = [];
 
-        for (let i = 0; i < 10; i++) {
+        ActorInfoInit[characterIndex].parts.forEach((part, i) => {
             const actorLOD = ActorLODs[i + 1];
-            const part = actorInfo.parts[i];
-
-            // Resolve the geometry part name
-            let partName;
-            if (i === 0 || i === 1) {
-                if (!part.partNameIndices || !part.partNames) continue;
-                partName = part.partNames[part.partNameIndices[part.partNameIndex]];
-            } else {
-                partName = actorLOD.parentName;
-            }
-            if (!partName) continue;
-
-            const partData = globalPartsMap.get(partName.toLowerCase());
-            if (!partData) continue;
+            const partName = i === 0 || i === 1
+                ? this.resolvePartName(part, charState, i)
+                : actorLOD.parentName;
+            const partData = globalPartsMap.get(partName?.toLowerCase());
+            if (!partData) return;
 
             const partGroup = new Transform();
-            const groupName = `part_${actorLOD.name}`;
-            partGroup.name = groupName;
+            partGroup.name = `part_${actorLOD.name}`;
 
-            // Resolve the texture/color name (default index, no charState)
-            let resolvedName = null;
-            if (part.nameIndices && part.names) {
-                resolvedName = part.names[part.nameIndices[part.nameIndex]];
-            }
-
-            const lods = partData.lods || [];
-            if (lods.length > 0) {
-                this.createPartMeshes(lods[lods.length - 1], actorLOD, part, resolvedName, i, partGroup);
+            const lod = partData.lods[partData.lods.length - 1];
+            if (lod) {
+                this.createPartMeshes(lod, actorLOD, part, this.resolveNameValue(part, charState, i), i, partGroup);
             }
 
             // Apply LOD position offset with X-negation for coordinate system conversion
             partGroup.position.set(-actorLOD.position[0], actorLOD.position[1], actorLOD.position[2]);
 
-            result.push([groupName, partGroup]);
+            partGroups[i] = partGroup;
+        });
+
+        return partGroups;
+    }
+
+    resolvePartName(part, charState, partIdx) {
+        if (!part.partNameIndices || !part.partNames) return null;
+
+        let nameIdx = part.partNameIndex;
+        if (partIdx === 1 && charState) {
+            nameIdx = charState.hatPartNameIndex;
         }
 
-        return result;
+        return part.partNames[part.partNameIndices[nameIdx]];
+    }
+
+    resolveNameValue(part, charState, partIdx) {
+        if (!part.nameIndices || !part.names) return null;
+
+        let nameIdx = part.nameIndex;
+
+        if (charState) {
+            switch (partIdx) {
+                case 1: nameIdx = charState.hatNameIndex; break;
+                case 2: nameIdx = charState.infogronNameIndex; break;
+                case 4: nameIdx = charState.armlftNameIndex; break;
+                case 5: nameIdx = charState.armrtNameIndex; break;
+                case 8: nameIdx = charState.leglftNameIndex; break;
+                case 9: nameIdx = charState.legrtNameIndex; break;
+            }
+        }
+
+        return part.names[part.nameIndices[nameIdx]];
     }
 
     /**
      * Create meshes for one character part, selecting the appropriate
      * texture or color program based on LOD flags.
-     *
-     * Mirrors the rendering portion of ActorRenderer's original createPartMeshes.
      *
      * @param {object} lod - LOD data with meshes, vertices, normals, etc.
      * @param {object} actorLOD - ActorLODs entry with flags

@@ -35,10 +35,10 @@ import { BinaryReader } from './BinaryReader.js';
 
 export class AnimationParser {
     /**
-     * @param {ArrayBuffer} buffer
+     * @param {BinaryReader} reader
      */
-    constructor(buffer) {
-        this.reader = new BinaryReader(buffer);
+    constructor(reader) {
+        this.reader = reader;
     }
 
     parse() {
@@ -52,7 +52,7 @@ export class AnimationParser {
         const centerY = this.reader.readF32();
         const centerZ = this.reader.readF32();
         const hasCameraAnim = this.reader.readS32();
-        const unused = this.reader.readS32();
+        this.reader.skip(4); // unused
 
         const numActors = this.reader.readU32();
         const actors = [];
@@ -90,25 +90,11 @@ export class AnimationParser {
     }
 
     parseCameraAnim() {
-        const numTranslationKeys = this.reader.readU16();
-        const translationKeys = [];
-        for (let i = 0; i < numTranslationKeys; i++) {
-            translationKeys.push(this.parseTranslationKey());
-        }
-
-        const numTargetKeys = this.reader.readU16();
-        const targetKeys = [];
-        for (let i = 0; i < numTargetKeys; i++) {
-            targetKeys.push(this.parseTranslationKey());
-        }
-
-        const numRotationKeys = this.reader.readU16();
-        const rotationKeys = [];
-        for (let i = 0; i < numRotationKeys; i++) {
-            rotationKeys.push(this.parseRotationZKey());
-        }
-
-        return { translationKeys, targetKeys, rotationKeys };
+        return {
+            translationKeys: this.parseKeys(this.parseVertexKey),
+            targetKeys: this.parseKeys(this.parseVertexKey),
+            rotationKeys: this.parseKeys(this.parseRotationZKey)
+        };
     }
 
     parseTreeNode() {
@@ -122,37 +108,22 @@ export class AnimationParser {
     }
 
     parseNodeData() {
-        const nameLen = this.reader.readU32();
-        let name = '';
-        if (nameLen > 0) {
-            name = this.reader.readString(nameLen);
-        }
+        return {
+            name: this.reader.readString(this.reader.readU32()),
+            translationKeys: this.parseKeys(this.parseVertexKey),
+            rotationKeys: this.parseKeys(this.parseRotationKey),
+            scaleKeys: this.parseKeys(this.parseVertexKey),
+            morphKeys: this.parseKeys(this.parseMorphKey)
+        };
+    }
 
-        const numTranslationKeys = this.reader.readU16();
-        const translationKeys = [];
-        for (let i = 0; i < numTranslationKeys; i++) {
-            translationKeys.push(this.parseTranslationKey());
+    parseKeys(parseKey) {
+        const count = this.reader.readU16();
+        const keys = [];
+        for (let i = 0; i < count; i++) {
+            keys.push(parseKey.call(this));
         }
-
-        const numRotationKeys = this.reader.readU16();
-        const rotationKeys = [];
-        for (let i = 0; i < numRotationKeys; i++) {
-            rotationKeys.push(this.parseRotationKey());
-        }
-
-        const numScaleKeys = this.reader.readU16();
-        const scaleKeys = [];
-        for (let i = 0; i < numScaleKeys; i++) {
-            scaleKeys.push(this.parseScaleKey());
-        }
-
-        const numMorphKeys = this.reader.readU16();
-        const morphKeys = [];
-        for (let i = 0; i < numMorphKeys; i++) {
-            morphKeys.push(this.parseMorphKey());
-        }
-
-        return { name, translationKeys, rotationKeys, scaleKeys, morphKeys };
+        return keys;
     }
 
     parseAnimKey() {
@@ -163,7 +134,7 @@ export class AnimationParser {
         };
     }
 
-    parseTranslationKey() {
+    parseVertexKey() {
         const key = this.parseAnimKey();
         const x = this.reader.readF32();
         const y = this.reader.readF32();
@@ -178,14 +149,6 @@ export class AnimationParser {
         const y = this.reader.readF32();
         const z = this.reader.readF32();
         return { ...key, w, x, y, z };
-    }
-
-    parseScaleKey() {
-        const key = this.parseAnimKey();
-        const x = this.reader.readF32();
-        const y = this.reader.readF32();
-        const z = this.reader.readF32();
-        return { ...key, x, y, z };
     }
 
     parseMorphKey() {
@@ -207,6 +170,5 @@ export class AnimationParser {
  * @returns {Object} Parsed animation data
  */
 export function parseAnimation(buffer) {
-    const parser = new AnimationParser(buffer);
-    return parser.parse();
+    return new AnimationParser(new BinaryReader(buffer)).parse();
 }
