@@ -1,9 +1,8 @@
-import { createHash } from 'crypto';
-import { readFileSync, writeFileSync, unlinkSync } from 'fs';
+import { readFileSync, writeFileSync, unlinkSync, renameSync } from 'fs';
+import { contentHash as hash } from './content-hash.js';
 
 const dist = new URL('../dist/', import.meta.url);
 const file = (name) => new URL(name, dist);
-const hash = (data) => createHash('sha256').update(data).digest('hex').slice(0, 12);
 
 function replaceOnce(text, search, replacement, name) {
     const parts = text.split(search);
@@ -26,4 +25,7 @@ unlinkSync(file('isle.js'));
 const html = replaceOnce(readFileSync(file('index.html'), 'utf8'), 'src="/isle.js"', `src="/${jsName}"`, 'index.html');
 writeFileSync(file('index.html'), html);
 
-console.log(`Hashed game files: ${jsName}, ${wasmName}`);
+const editorName = `save-editor.${hash(readFileSync(file('save-editor.bin')))}.bin`;
+renameSync(file('save-editor.bin'), file(editorName));
+
+console.log(`Hashed game files: ${jsName}, ${wasmName}, ${editorName}`);

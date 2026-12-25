@@ -51,6 +51,7 @@
             { type: 'Improved', text: 'Screen transitions now cover the whole screen in widescreen, not just the 4:3 area in the middle' },
             { type: 'Improved', text: 'The menu buttons are now real links, so you can open a page in a new tab or copy its link' },
             { type: 'Improved', text: 'The Save Editor now tells you why you can\'t change a vehicle\'s texture yet' },
+            { type: 'Improved', text: 'Opening the site and starting the game now download less than half as much, and starting with HD Textures only about a quarter' },
             { type: 'Improved', text: 'Web build updated to Emscripten 7.0.5 and miniaudio 0.11.26' },
             { type: 'Fixed', text: 'Characters walking around the island sometimes stopped for good after an animation, after being bumped, or when interrupted. This bug goes all the way back to the original game' },
             { type: 'Fixed', text: 'The game could freeze for minutes or for good, most often on iPhone, for example while riding the Information Center elevator' },
@@ -310,7 +311,7 @@
 
                 <div class="requirements-section">
                     <h3>Storage &amp; Network</h3>
-                    <p>The game streams approximately <strong>25 MB</strong> of data on first load (more with extensions enabled).
+                    <p>The game streams approximately <strong>12 MB</strong> of data on first load (more with extensions enabled).
                         <a href="/configure?tab=extras&section=offline">Offline Play</a> shows the estimated install size for your version and extras.
                         A stable internet connection is recommended for initial loading.</p>
                 </div>
