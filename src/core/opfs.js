@@ -86,7 +86,7 @@ export async function readBinaryFile(filename) {
 export async function writeBinaryFiles(files) {
     const workerCode = `
         self.onmessage = async (e) => {
-            const open = [];
+            const open = [], staged = [];
             try {
                 const root = await navigator.storage.getDirectory();
                 for (const { filename, data } of e.data) {
@@ -99,18 +99,36 @@ export async function writeBinaryFiles(files) {
                     }
                     open.push({ filename, data, accessHandle: await handle.createSyncAccessHandle() });
                 }
-                for (const { data, accessHandle } of open) {
+                for (const { filename, data, accessHandle } of open) {
                     if (!data) continue;
-                    accessHandle.truncate(0);
-                    accessHandle.write(new Uint8Array(data), { at: 0 });
-                    accessHandle.flush();
+                    const handle = await root.getFileHandle(filename);
+                    accessHandle.close();
+                    if (handle.createWritable) {
+                        const stream = await handle.createWritable({ mode: 'exclusive' });
+                        staged.push({ commit: () => stream.close(), abort: () => stream.abort() });
+                        await stream.write(data);
+                    } else {
+                        const name = crypto.randomUUID() + '.part';
+                        const temp = await root.getFileHandle(name, { create: true });
+                        staged.push({ commit: () => temp.move(root, filename), abort: () => root.removeEntry(name) });
+                        const writer = await temp.createSyncAccessHandle();
+                        try {
+                            const size = writer.write(new Uint8Array(data), { at: 0 });
+                            writer.flush();
+                            if (size !== data.byteLength || writer.getSize() !== size) throw new Error('Incomplete write');
+                        } finally {
+                            writer.close();
+                        }
+                    }
                 }
+                for (const file of staged) await file.commit();
                 for (const { accessHandle } of open) accessHandle.close();
                 for (const { filename, data } of open) {
                     if (!data) await root.removeEntry(filename);
                 }
                 self.postMessage({ status: 'success' });
             } catch (err) {
+                for (const file of staged) await file.abort().catch(() => {});
                 for (const { accessHandle } of open) accessHandle.close();
                 self.postMessage({ status: 'error', message: 'Failed to save files: ' + err.message });
             }
