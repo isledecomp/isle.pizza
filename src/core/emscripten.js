@@ -242,12 +242,13 @@ export function setupCanvasEvents() {
 
         // Send crash report to server (fire-and-forget, survives page unload)
         try {
+            let report = detail.stack;
+            if (detail.trail) report += '\n--- trail ---\n' + detail.trail;
+            if (detail.consoleTail) report += '\n--- console tail ---\n' + detail.consoleTail.slice(-8000);
             fetch(API_URL + '/api/crash', {
                 method: 'POST',
                 body: JSON.stringify({
-                    stack: detail.consoleTail
-                        ? detail.stack + '\n--- console tail ---\n' + detail.consoleTail.slice(-8000)
-                        : detail.stack,
+                    stack: report,
                     buildVersion: detail.buildVersion,
                     wasmVersion: detail.wasmVersion
                 }),

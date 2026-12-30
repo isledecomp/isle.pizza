@@ -25,9 +25,12 @@ const consoleTail = [];
                             break;
                         }
                     }
-                    consoleTail.push(line.slice(0, CONSOLE_TAIL_MAX_LINE_LENGTH));
-                    if (consoleTail.length > CONSOLE_TAIL_MAX_LINES) {
-                        consoleTail.shift();
+                    // One line per file at startup would push out everything else
+                    if (!/\/textures\/.* set up for streaming$| won't be streamed$/i.test(line)) {
+                        consoleTail.push(line.slice(0, CONSOLE_TAIL_MAX_LINE_LENGTH));
+                        if (consoleTail.length > CONSOLE_TAIL_MAX_LINES) {
+                            consoleTail.shift();
+                        }
                     }
                 } catch (e) {
                     // Never let capture break console output
@@ -38,11 +41,20 @@ const consoleTail = [];
     } catch (e) {}
 })();
 
+function readTrail() {
+    try {
+        return window.Module.readTrail?.().join('\n') || '';
+    } catch (e) {
+        return '';
+    }
+}
+
 function signalCrash(stack, startFailed = false) {
     window.dispatchEvent(new CustomEvent('game-crash', {
         detail: {
             stack,
             startFailed,
+            trail: readTrail(),
             consoleTail: consoleTail.join('\n'),
             buildVersion: window.Module.buildVersion || '',
             wasmVersion: window.Module.wasmVersion || ''
