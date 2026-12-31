@@ -2,11 +2,9 @@
     import Icon from './Icon.svelte';
     import logo from './images/logo.webp';
     import Picture from './Picture.svelte';
-    import { getMode } from './modes.js';
     import qrImage from './images/isle-pizza-qr.svg';
 
     let { ending, remaining, seconds, next, play, replay, back } = $props();
-    const mode = getMode();
     let left = $derived(Math.min(seconds, Math.ceil(remaining / 1000)));
 </script>
 
@@ -30,7 +28,7 @@
         </div>
         <div class="more">
             <button class="next" style:--brick={next.brick.color} style:--ink={next.brick.ink} onclick={() => play(next.id)}>
-                <span class="next-art"><Picture scenario={next} {mode} /></span>
+                <span class="next-art"><Picture scenario={next} /></span>
                 <span class="next-text"><span>Try next</span>{next.title}</span>
                 <Icon name="next" />
             </button>

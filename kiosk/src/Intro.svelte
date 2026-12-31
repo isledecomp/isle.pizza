@@ -2,10 +2,8 @@
     import Controls from './Controls.svelte';
     import Icon from './Icon.svelte';
     import Picture from './Picture.svelte';
-    import { getMode } from './modes.js';
 
     let { scenario, input, ready, queued, starting, texturesLoaded, start, back } = $props();
-    const mode = getMode();
     let waiting = $derived(starting || queued);
 </script>
 
@@ -15,7 +13,7 @@
     {/if}
     <div class="preview">
         <div class="picture">
-            <Picture {scenario} {mode} />
+            <Picture {scenario} />
         </div>
         <span class="duration"><Icon name="clock" />{scenario.duration}</span>
     </div>

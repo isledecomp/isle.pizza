@@ -1,10 +1,10 @@
 <script>
     import { picture } from './art.js';
 
-    let { scenario, mode } = $props();
+    let { scenario } = $props();
 </script>
 
-<img class="picture" src={picture(scenario, mode)} alt="" style:--crop={scenario.crop} />
+<img class="picture" src={picture(scenario.art)} alt="" style:--crop={scenario.crop} />
 
 <style>
     .picture {

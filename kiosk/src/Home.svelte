@@ -6,7 +6,6 @@
     import { KEYS, TOUCH } from './input.js';
     import Icon from './Icon.svelte';
     import Picture from './Picture.svelte';
-    import { preloadPictures } from './art.js';
 
     let { navigate, input } = $props();
     let touch = $derived(input === TOUCH);
@@ -19,7 +18,6 @@
     let page = $derived(Math.floor(selected / pageSize));
     let choices = $derived(scenarios.slice(page * pageSize, (page + 1) * pageSize));
     let cards;
-    const pictures = preloadPictures(scenarios);
 
     function chooseMode(id) {
         if (setMode(id)) {
@@ -98,7 +96,7 @@
                 onclick={() => navigate(item.id)}
                 onfocus={() => (selected = page * pageSize + index)}
             >
-                <span class="card-art"><Picture scenario={item} {mode} /></span>
+                <span class="card-art"><Picture scenario={item} /></span>
                 <span class="card-title">{item.title}</span>
                 <span class="card-blurb">{item.blurb}</span>
                 <span class="card-time">

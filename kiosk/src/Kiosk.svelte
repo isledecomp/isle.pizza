@@ -9,7 +9,6 @@
     import { findScenario, nextScenario, outro } from './scenarios.js';
     import { audioContext, bootGame, startGame, stopGame } from './game.js';
     import { picture } from './art.js';
-    import { getMode } from './modes.js';
     import { firstInput, rememberInput, watchInput, KEYS, PAD, TOUCH } from './input.js';
     import { logVisit } from './log.js';
     import OfflineStatus from './OfflineStatus.svelte';
@@ -518,7 +517,7 @@
         <div class="play" style:--inset={`${gameRect?.y || 0}px`}>
             {#if scene}
                 <div class="scene" transition:fade={{ duration: motion ? 250 : 0 }}>
-                    <img src={picture({ art: scene }, getMode())} alt="" />
+                    <img src={picture(scene)} alt="" />
                     <p><span class="spinner"></span>{phaseText}</p>
                 </div>
             {:else if !finale && (phaseText || remaining)}
