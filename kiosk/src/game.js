@@ -66,9 +66,13 @@ export function startGame() {
     window.Module?._Kiosk_Start?.();
 }
 
+export function audioContext() {
+    return window.Module?.SDL3?.audioContext;
+}
+
 export function stopGame() {
     try {
-        window.Module?.SDL3?.audioContext?.suspend();
+        audioContext()?.suspend();
         window.Module?._Kiosk_Abort?.();
     } catch (error) {
         console.warn('[Kiosk] Could not stop the game: ' + error);

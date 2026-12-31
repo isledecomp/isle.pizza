@@ -3,9 +3,13 @@
     import logo from './images/logo.webp';
     import { scenarios } from './scenarios.js';
     import { modes, getMode, setMode, writeConfig } from './modes.js';
+    import { KEYS, TOUCH } from './input.js';
     import Icon from './Icon.svelte';
+    import Picture from './Picture.svelte';
+    import { preloadPictures } from './art.js';
 
-    let { navigate, touch } = $props();
+    let { navigate, input } = $props();
+    let touch = $derived(input === TOUCH);
     const pageSize = 6;
     const pages = Math.ceil(scenarios.length / pageSize);
     let mode = $state(getMode());
@@ -15,6 +19,7 @@
     let page = $derived(Math.floor(selected / pageSize));
     let choices = $derived(scenarios.slice(page * pageSize, (page + 1) * pageSize));
     let cards;
+    const pictures = preloadPictures(scenarios);
 
     function chooseMode(id) {
         if (setMode(id)) {
@@ -76,8 +81,10 @@
         <p class="scroll">Scroll for more ↓</p>
         {#if touch}
             <p><Icon name="tap" /> Tap a picture</p>
-        {:else}
+        {:else if input === KEYS}
             <p>Use the arrows <br />then press <kbd>Enter</kbd></p>
+        {:else}
+            <p>Use the left stick <br />then press <kbd>A</kbd></p>
         {/if}
     </header>
 
@@ -91,7 +98,7 @@
                 onclick={() => navigate(item.id)}
                 onfocus={() => (selected = page * pageSize + index)}
             >
-                <span class="card-art"><img src={item.image} alt="" style:object-position={item.crop} /></span>
+                <span class="card-art"><Picture scenario={item} {mode} /></span>
                 <span class="card-title">{item.title}</span>
                 <span class="card-blurb">{item.blurb}</span>
                 <span class="card-time">
@@ -226,13 +233,6 @@
         border-radius: .57em;
         overflow: hidden;
         background: var(--navy);
-    }
-
-    .card-art img {
-        display: block;
-        width: 100%;
-        height: 100%;
-        object-fit: cover;
     }
 
     .card-title,

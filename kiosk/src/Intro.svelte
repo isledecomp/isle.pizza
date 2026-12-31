@@ -1,7 +1,12 @@
 <script>
+    import Controls from './Controls.svelte';
     import Icon from './Icon.svelte';
+    import Picture from './Picture.svelte';
+    import { getMode } from './modes.js';
 
-    let { scenario, touch, ready, starting, texturesLoaded, start, back } = $props();
+    let { scenario, input, ready, queued, starting, texturesLoaded, start, back } = $props();
+    const mode = getMode();
+    let waiting = $derived(starting || queued);
 </script>
 
 <main class="screen briefing" class:intro={!starting} class:starting>
@@ -10,47 +15,28 @@
     {/if}
     <div class="preview">
         <div class="picture">
-            <img src={scenario.image} alt="" style:--crop={scenario.crop} />
+            <Picture {scenario} {mode} />
         </div>
         <span class="duration"><Icon name="clock" />{scenario.duration}</span>
     </div>
     <div class="story">
         <h1>{scenario.title}</h1>
-        {#each scenario.intro as paragraph}
-            <p>{paragraph}</p>
-        {/each}
-        <div class="guide">
-            {#if touch}
-                <p>Slide a finger and hold to move.</p>
-            {/if}
-            <ul class="controls">
-                {#each scenario.controls as control (control.action)}
-                    <li>
-                        <span class="keys">
-                            {#each touch && control.touch ? control.touch : control.keys as key (key)}
-                                <kbd>{key}</kbd>
-                            {/each}
-                        </span>
-                        <span>{control.action}</span>
-                    </li>
-                {/each}
-            </ul>
-        </div>
-        <div class="launch" aria-live="polite">
-            {#if ready && !starting}
+        <p>{scenario.intro}</p>
+        <div class="guide"><Controls controls={scenario.controls} {input} /></div>
+        <div class="launch">
+            {#if !waiting}
                 <button class="start" onclick={start}><Icon name="play" />Start</button>
-            {:else}
-                <div class="loading">
-                    <span class="spinner"></span>
-                    {#if starting}
-                        Get ready…
-                    {:else if texturesLoaded >= 0 && texturesLoaded < 100}
-                        Loading textures… {texturesLoaded}%
-                    {:else}
-                        Loading the island…
-                    {/if}
-                </div>
             {/if}
+            <div class="loading" class:waiting class:done={ready && !waiting} role="status">
+                <span class="spinner"></span>
+                {#if waiting}
+                    Get ready…
+                {:else if texturesLoaded >= 0 && texturesLoaded < 100}
+                    Loading textures… {texturesLoaded}%
+                {:else}
+                    Loading the island…
+                {/if}
+            </div>
         </div>
     </div>
 </main>
@@ -96,9 +82,8 @@
         mask: var(--studs) left top / 16.6667% 100% repeat-x;
     }
 
-    .picture img {
-        display: block;
-        width: 100%;
+    .picture :global(img) {
+        height: auto;
         aspect-ratio: 4/3;
         border-radius: .55em;
     }
@@ -130,60 +115,18 @@
         text-wrap: pretty;
     }
 
-    p + p {
-        margin-top: .56em;
-    }
-
     .guide {
         margin: 1.2em 0;
-        padding: .95em .75em;
-        background: var(--navy);
-        border-radius: .85em;
-        text-align: center;
-        font-size: .92em;
-    }
-
-    .guide p {
-        margin-bottom: .85em;
-    }
-
-    .controls {
-        display: flex;
-        align-items: flex-start;
-        margin: 0;
-        padding: 0;
-    }
-
-    li {
-        flex: 1;
-        display: grid;
-        justify-items: center;
-        gap: .45em;
-        line-height: 1.2;
-        color: var(--text-muted);
-        text-wrap: balance;
-    }
-
-    .keys {
-        display: flex;
-        gap: .28em;
-    }
-
-    kbd {
-        font: bold 1em/1.25 Arial, sans-serif;
-        padding: .28em .48em .4em;
-        min-width: 1em;
-        white-space: nowrap;
-        border-radius: .42em;
-        background: white;
-        box-shadow: inset 0 -.16em #b6c8dc;
-        color: var(--navy);
     }
 
     .launch,
     .loading {
         display: flex;
         align-items: center;
+    }
+
+    .launch {
+        gap: 1.2em;
         min-height: max(48px, 3.25em);
     }
 
@@ -193,9 +136,17 @@
 
     .loading {
         gap: .65em;
+        color: var(--text-muted);
+    }
+
+    .done {
+        visibility: hidden;
+    }
+
+    .waiting {
+        color: inherit;
         font-weight: bold;
         font-size: 1.15em;
-        min-height: 0;
     }
 
     .spinner {
@@ -230,9 +181,8 @@
             box-sizing: border-box;
         }
 
-        .picture img {
+        .picture :global(img) {
             aspect-ratio: 1.5;
-            object-fit: cover;
         }
 
         h1 {
@@ -241,7 +191,9 @@
         }
 
         .launch {
-            justify-content: center;
+            flex-direction: column;
+            gap: .6em;
+            min-height: calc(max(48px, 3.24em) + 1.8em);
         }
     }
 
@@ -266,12 +218,7 @@
 
         .guide {
             margin: .75em 0;
-            padding: .64em;
             font-size: .94em;
-        }
-
-        .guide p {
-            margin-bottom: .5em;
         }
     }
 
@@ -310,28 +257,21 @@
             padding: .4em .4em .7em;
         }
 
-        .picture img {
+        .picture :global(img) {
             height: 100%;
-            object-position: var(--crop, center);
+            aspect-ratio: auto;
         }
 
         .story { grid-row: 3; }
         h1 { font-size: 1.78em; }
         p { line-height: 1.32; }
 
-        .guide {
-            margin: 1em 0;
-            padding: .85em .55em;
-        }
-
-        .guide p { margin-bottom: .65em; }
+        .guide { margin: 1em 0; }
         .start { width: min(100%, 16em); }
     }
 
     @media (max-width: 420px), (max-height: 420px) {
-        .controls { gap: .25em; }
         .guide { font-size: 13px; }
-        kbd { padding-inline: .35em; }
     }
 
     @media (max-height: 360px) and (width > 480px), (480px < width <= 600px) and (orientation: landscape) {
@@ -384,6 +324,6 @@
         .loading { font-size: 1em; }
         h1 { font-size: 1.55em; }
         p { line-height: 1.22; }
-        .guide { margin: .55em 0; padding-block: .5em; }
+        .guide { margin: .55em 0; }
     }
 </style>

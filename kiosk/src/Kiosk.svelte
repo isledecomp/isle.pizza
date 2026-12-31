@@ -5,13 +5,20 @@
     import Intro from './Intro.svelte';
     import Home from './Home.svelte';
     import Ending from './Ending.svelte';
-    import { findScenario, outro } from './scenarios.js';
-    import { bootGame, startGame, stopGame } from './game.js';
+    import Leave from './Leave.svelte';
+    import { findScenario, nextScenario, outro } from './scenarios.js';
+    import { audioContext, bootGame, startGame, stopGame } from './game.js';
+    import { picture } from './art.js';
+    import { getMode } from './modes.js';
+    import { firstInput, rememberInput, watchInput, KEYS, PAD, TOUCH } from './input.js';
     import { logVisit } from './log.js';
     import OfflineStatus from './OfflineStatus.svelte';
     import { offlineStatus, startOffline } from './offline.js';
 
-    const OUTRO_SECONDS = 15;
+    const OUTRO_SECONDS = 25;
+    const IDLE_OUTRO_SECONDS = 8;
+    const LEAVE_MS = 8000;
+    const AUDIO_WAIT = 500;
     const TOUCH_HINT_MS = 7000;
     const ERROR_SECONDS = 8;
     const LOAD_TIMEOUT = 120000;
@@ -44,6 +51,9 @@
     let gameRect = $state();
     let screen = $state(chosen ? 'intro' : 'home');
     let ready = $state(false);
+    let queued = $state(false);
+    let leaveAt = $state(0);
+    let leavePanel = $state();
     let texturesLoaded = $state(-1);
     let phase = $state('');
     let timeLimit = $state(0);
@@ -62,17 +72,20 @@
     let now = $state(Date.now());
     let home = $state();
     let offline = $state(offlineStatus(offlineSetting));
-    const touch = window.matchMedia('(pointer: coarse)').matches;
+    let input = $state(firstInput());
+    let touch = $derived(input === TOUCH);
     const motion = window.matchMedia('(prefers-reduced-motion: no-preference)').matches;
 
     let phaseText = $derived(scenario?.phases[phase] || '');
     let scene = $derived(finale ? null : scenario?.scenes?.[phase] || null);
+    let canLeave = $derived(screen === 'playing' && !scene && !finale);
     let remaining = $derived(
         timeLimit > 0 && playingAt ? Math.max(0, timeLimit * 1000 - ((finale ? finaleAt : now) - playingAt)) : 0
     );
     let warning = $derived(remaining > 0 && remaining <= TIMER_WARNING);
     let idleLeft = $derived(idleDeadline ? Math.max(0, Math.ceil((idleDeadline - now) / 1000)) : 0);
-    let outroLeft = $derived(outroAt ? Math.max(0, OUTRO_SECONDS * 1000 - (now - outroAt)) : 0);
+    let outroSeconds = $derived(ending?.short ? IDLE_OUTRO_SECONDS : OUTRO_SECONDS);
+    let outroLeft = $derived(outroAt ? Math.max(0, outroSeconds * 1000 - (now - outroAt)) : 0);
 
     function showTouchHint(phaseId) {
         if (touch && !hintAt && scenario.touchHintPhases?.includes(phaseId)) {
@@ -112,16 +125,21 @@
         if (screen === 'error' || leaving) {
             return;
         }
-        const context = window.Module?.SDL3?.audioContext;
+        const context = audioContext();
         if (context && context.state !== 'running') {
-            context.resume();
+            return context.resume();
         }
     }
 
     function start() {
-        if (screen !== 'intro' || !ready) {
+        if (screen !== 'intro' || leaving) {
             return;
         }
+        if (!ready) {
+            queued = true;
+            return;
+        }
+        queued = false;
         screen = 'starting';
         startedAt = Date.now();
         resumeAudio();
@@ -130,7 +148,7 @@
     }
 
     function fail(reason) {
-        if (screen === 'error') {
+        if (screen === 'error' || leaving) {
             return;
         }
         console.warn('[Kiosk] ' + reason);
@@ -156,6 +174,7 @@
                 ready = true;
                 readyAt = Date.now();
                 timeLimit = event.timeLimit;
+                startQueued();
                 break;
             case 'starting':
                 if (screen === 'intro') {
@@ -200,7 +219,8 @@
                     playedMs: event.playedMs,
                     result: event.result
                 });
-                ending = outro(scenario, event);
+                ending = { ...outro(scenario, event), short: event.reason === 'idle' };
+                leaveAt = 0;
                 idleDeadline = 0;
                 outroAt = Date.now();
                 screen = 'outro';
@@ -233,7 +253,69 @@
     function back() {
         if (screen === 'intro' || screen === 'outro') {
             navigate(null);
+        } else if (leaveAt) {
+            stay();
+        } else if (canLeave) {
+            leaveAt = Date.now();
         }
+    }
+
+    async function startQueued() {
+        if (!queued) {
+            return;
+        }
+        await Promise.race([resumeAudio(), new Promise((resolve) => setTimeout(resolve, AUDIO_WAIT))]);
+        const context = audioContext();
+        if (context && context.state !== 'running') {
+            queued = false;
+            return;
+        }
+        start();
+    }
+
+    function stay() {
+        leaveAt = 0;
+        canvas?.focus();
+    }
+
+    function leave() {
+        if (screen !== 'playing' || leaving) {
+            return;
+        }
+        logVisit({
+            scenario: scenario.id,
+            reason: 'left',
+            phase,
+            pageMs: Date.now() - (bootedAt || pageAt),
+            playedMs: Date.now() - playingAt
+        });
+        audioContext()?.suspend();
+        navigate(null);
+    }
+
+    function setInput(value) {
+        if (value !== input) {
+            input = value;
+            rememberInput(value);
+        }
+    }
+
+    function interceptKeys(event) {
+        if (!leaveAt || event.altKey || event.metaKey || event.ctrlKey) {
+            return;
+        }
+        if (event.key.startsWith('Arrow') || event.key === 'Tab') {
+            leavePanel?.toggle();
+            leaveAt = Date.now();
+        } else if (event.key === 'Escape') {
+            stay();
+        } else if (event.key !== 'Enter' && event.key !== ' ') {
+            return;
+        } else if (!event.repeat) {
+            leavePanel?.confirm();
+        }
+        event.preventDefault();
+        event.stopImmediatePropagation();
     }
 
     function onKeydown(event) {
@@ -292,9 +374,24 @@
                 pushed(vertical, previous.vertical)
             ) {
                 noteInput();
+                setInput(PAD);
             }
 
-            if (screen === 'home' && (down(15) || (axis > 0.6 && previous.axis <= 0.6))) {
+            const sideways = down(14) || down(15) || pushed(axis, previous.axis);
+            if (leaveAt) {
+                if (sideways) {
+                    leavePanel?.toggle();
+                    leaveAt = Date.now();
+                } else if (down(0)) {
+                    leavePanel?.confirm();
+                } else if (down(1) || down(8) || down(9)) {
+                    stay();
+                }
+            } else if (screen === 'playing') {
+                if (down(8) || down(9)) {
+                    back();
+                }
+            } else if (screen === 'home' && (down(15) || (axis > 0.6 && previous.axis <= 0.6))) {
                 home.move('ArrowRight');
             } else if (screen === 'home' && (down(14) || (axis < -0.6 && previous.axis >= -0.6))) {
                 home.move('ArrowLeft');
@@ -323,6 +420,8 @@
         for (const type of inputs) {
             window.addEventListener(type, noteInput, { capture: true, passive: true });
         }
+        const stopWatching = watchInput(setInput);
+        window.addEventListener('keydown', interceptKeys, true);
         const onPageShow = (event) => event.persisted && window.location.reload();
         window.addEventListener('pageshow', onPageShow);
         if (scenario) {
@@ -341,6 +440,10 @@
             frame = requestAnimationFrame(loop);
             now = Date.now();
             pollGamepads();
+
+            if (leaveAt && (!canLeave || now - leaveAt > LEAVE_MS)) {
+                leaveAt = 0;
+            }
 
             if (screen === 'intro' && !ready && now - Math.max(bootedAt, progressAt) > LOAD_TIMEOUT) {
                 fail('The game did not finish loading');
@@ -378,6 +481,8 @@
             for (const type of inputs) {
                 window.removeEventListener(type, noteInput, { capture: true });
             }
+            stopWatching();
+            window.removeEventListener('keydown', interceptKeys, true);
             window.removeEventListener('pageshow', onPageShow);
         };
     });
@@ -394,7 +499,7 @@
     oncontextmenu={(event) => event.preventDefault()}
 ></canvas>
 
-<div class="layer" style:--brick={scenario?.brick.color}>
+<div class="layer" class:pointerless={input !== KEYS} style:--brick={scenario?.brick.color}>
     <div class="announcement" role="status">
         {#if screen === 'playing' && !finale}
             {phaseText}
@@ -403,23 +508,25 @@
         {/if}
     </div>
     {#if screen === 'home'}
-        <Home bind:this={home} {navigate} {touch} />
+        <Home bind:this={home} {navigate} {input} />
         {#if offline}
             <OfflineStatus status={offline} />
         {/if}
     {:else if screen === 'intro' || screen === 'starting'}
-        <Intro {scenario} {touch} {ready} {texturesLoaded} {start} {back} starting={screen === 'starting'} />
+        <Intro {scenario} {input} {ready} {queued} {texturesLoaded} {start} {back} starting={screen === 'starting'} />
     {:else if screen === 'playing'}
         <div class="play" style:--inset={`${gameRect?.y || 0}px`}>
             {#if scene}
                 <div class="scene" transition:fade={{ duration: motion ? 250 : 0 }}>
-                    <img src={scene} alt="" />
+                    <img src={picture({ art: scene }, getMode())} alt="" />
                     <p><span class="spinner"></span>{phaseText}</p>
                 </div>
             {:else if !finale && (phaseText || remaining)}
                 <div class="hud" class:warning>
                     {#if phaseText}
-                        <span class="hud-phase">{phaseText}</span>
+                        {#key phase}
+                            <span class="hud-phase">{phaseText}</span>
+                        {/key}
                     {/if}
                     {#if remaining}
                         <span class="hud-time" role="timer" aria-label="Time left">
@@ -428,11 +535,16 @@
                     {/if}
                 </div>
             {/if}
-            {#if idleLeft > 0}
+            {#if canLeave && !leaveAt}
+                <button class="exit" aria-label="All games" onclick={back}><Icon name="back" /><span>All games</span></button>
+            {/if}
+            {#if leaveAt}
+                <Leave bind:this={leavePanel} ring={!touch} {stay} {leave} />
+            {:else if idleLeft > 0}
                 <div class="idle">
                     <div role="alert">
                         <h2>Still there?</h2>
-                        <p>{touch ? 'Tap the game' : 'Press an arrow key'} to keep playing.</p>
+                        <p>{touch ? 'Tap the game' : input === KEYS ? 'Press an arrow key' : 'Press a button'} to keep playing.</p>
                     </div>
                     <span class="idle-count" role="timer">{idleLeft}</span>
                 </div>
@@ -444,7 +556,9 @@
         <Ending
             {ending}
             remaining={outroLeft}
-            seconds={OUTRO_SECONDS}
+            seconds={outroSeconds}
+            next={nextScenario(scenario)}
+            play={navigate}
             replay={() => navigate(scenario.id)}
             {back}
         />
@@ -495,6 +609,10 @@
         height: 100%;
         color: white;
         font: bold max(18px, min(3.15dvw, 2.95dvh))/1.2 var(--display-font);
+    }
+
+    .pointerless :global(*) {
+        cursor: none;
     }
 
     .hud,
@@ -548,6 +666,24 @@
     .warning .hud-time {
         background: var(--gold);
         color: var(--navy);
+    }
+
+    .exit {
+        position: absolute;
+        top: max(1.8dvh, env(safe-area-inset-top));
+        left: max(1.8dvh, env(safe-area-inset-left));
+        display: flex;
+        align-items: center;
+        gap: .45em;
+        min-height: max(44px, 2.5em);
+        padding: 0 1em 0 .8em;
+        border-radius: 2em;
+        pointer-events: auto;
+        font-size: .78em;
+        font-weight: bold;
+        color: white;
+        background: #071931cc;
+        box-shadow: 0 0 0 max(1px, .06em) #ffffff59;
     }
 
     .touch-hint {
@@ -643,6 +779,16 @@
             animation: cover .15s ease-out;
         }
 
+        .hud-phase {
+            animation: goal .7s ease-out;
+        }
+
+        @keyframes goal {
+            0% { transform: scale(.85); opacity: 0; }
+            35% { transform: scale(1.09); opacity: 1; color: var(--gold); }
+            70% { transform: none; color: var(--gold); }
+        }
+
         @keyframes spin {
             to {
                 transform: rotate(360deg);
@@ -653,6 +799,23 @@
             from {
                 opacity: 0;
             }
+        }
+    }
+
+    @media (max-width: 1100px), (max-height: 600px) {
+        .exit {
+            justify-content: center;
+            width: max(44px, 2.5em);
+            padding: 0;
+        }
+
+        .exit span { display: none; }
+    }
+
+    @media (orientation: portrait) {
+        .exit {
+            top: auto;
+            bottom: max(1.8dvh, env(safe-area-inset-bottom));
         }
     }
 

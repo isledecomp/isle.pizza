@@ -1,8 +1,8 @@
 # LEGO Island kiosk
 
 Visitors pick an adventure, read the controls while the game loads, then press Start. The instructions stay on
-screen until the game takes over. The result stays up for 15 seconds before the chooser returns. Each visit loads
-a fresh game. The browser remembers the graphics choice across visits.
+screen until the game takes over. The result stays up for 25 seconds before the chooser returns, or 8 seconds when
+the visitor has walked away. Each visit loads a fresh game. The browser remembers the graphics choice across visits.
 
 It needs a game build from the isle-portable `kiosk` branch, which adds the kiosk extension. The main site is not
 involved: the kiosk has its own Vite config, output folder and deploy script, and only files under `/kiosk/` are
@@ -35,16 +35,21 @@ loading screen is gone it holds still for a moment, then the scenario's scenes, 
 - Tap or click anywhere on a card. Each page has up to six cards in two columns in portrait or narrow windows
   and three in wider landscape windows. Small screens show pictures, titles and times. On short phones the
   picture can sit beside the title. If you see “Scroll for more”, scroll down for the remaining choices.
-- On the intro, Start appears where the loading message was. Very short windows leave out the picture to keep
-  the story, controls and buttons in view.
+- Start can be pressed while the game is still loading. It then begins as soon as it is ready. If the browser is still
+  holding back the sound at that moment, Start comes back for one more press. Very short windows leave out the picture
+  to keep the story, controls and buttons in view.
+- The instructions follow what the visitor used last: touch, keyboard and mouse, or a gamepad.
+- The All games button in the corner leaves a running game. It asks first, and the question goes away after 8 seconds.
+  Escape on a keyboard and Start or Back on a gamepad open the same question. The game keeps running behind it.
 - Use the arrow keys to move between cards. Left and right wrap across pages. In Graphics, arrows change the
   preset. Enter or Space activates the focused button. With no button focused, either key opens the highlighted
-  card, starts a ready game or plays again. On a gamepad use the d-pad, A or Start to choose, and B to go back.
+  card, starts a ready game or plays again. On a gamepad use the d-pad or left stick, A or Start to choose, and B to go back.
 - On touchscreens the intro shows gestures. Slide up on the game and hold to move. A seven-second reminder
   appears on the first matching phase. The goal and clock use the space above the picture when available.
   A triangle marks the last 15 seconds. The clock and reminder clear for ending scenes.
-- Play again opens the same intro. All games returns to the chooser. The result shows isle.pizza with a QR
-  code where it fits. A load failure caught by the page shows an eight-second return countdown.
+- Play again opens the same intro, and Try next opens the one after it where there is room for the button. All games
+  returns to the chooser. The result shows isle.pizza with a QR code where it fits. A load failure caught by the page
+  shows an eight-second return countdown.
 - The game reads its settings from `kiosk.ini` in the browser's private storage for isle.pizza, so the main site's own
   settings are never used or changed. If the browser refuses private storage (some private or locked-down profiles),
   the Graphics switch is hidden and the game runs with its original settings.
@@ -54,7 +59,8 @@ loading screen is gone it holds still for a moment, then the scenario's scenes, 
   minutes) the page stops the game, shows its error screen and reloads. If the page's own files fail to load,
   `index.html` reloads after a few seconds. If they are only slow, it waits 30 seconds and a little longer on each
   try.
-- Each finished visit, each failure and each intro left untouched (`walkedAway`) is noted in the browser's local
+- Each finished visit, each visit left with All games (`left`), each failure and each intro left untouched
+  (`walkedAway`) is noted in the browser's local
   storage under `kiosk-log` (the last 100, with time, scenario, how it ended, the phase, time on the page and time
   played). To read it, open the browser console on
   the kiosk page and run `JSON.parse(localStorage['kiosk-log'])`.
@@ -104,17 +110,18 @@ A seventh entry adds paging buttons automatically. To preview one intro directly
 | Field | Editing guide |
 | --- | --- |
 | `title`, `blurb`, `duration` | Keep the title short and the blurb to two lines on a large card. Use a time like `'About 2 minutes'` or `'3 minutes'`. Small cards shorten these to “2 min” and “3 min”. The game supplies the actual limit. |
-| `image`, `crop`, `brick` | Import a local 4:3 WebP like the existing 640 × 480 images. Cards crop to equal windows. Optional `crop` sets the CSS object position on the card and compact portrait intro. For example, `'50% 68%'` shows more of the bottom. Check the subject in a narrow crop too. Use a brick with contrasting `color` and `ink`. |
-| `intro`, `controls` | Keep the story to two short paragraphs. Reuse `drive` or `walk`, or supply actions with `keys` and optional `touch` arrays. The current guide fits up to four short actions. |
+| `art`, `crop`, `brick` | `art: 'race'` uses `src/images/race.webp` (4:3, 640 × 480) and, with Modern graphics selected, `src/images/race-modern.webp` (16:9, 960 × 540) if there is one. Cards crop to equal windows. Optional `crop` sets the CSS object position on the card and compact portrait intro. For example, `'50% 68%'` shows more of the bottom. Check the subject in a narrow crop too. Use a brick with contrasting `color` and `ink`. |
+| `intro`, `controls` | Keep the story to two or three short sentences. Reuse `drive`, `build` or `walk`. `move` names what up, sideways and down do (`down` is optional). An optional `pointer` adds a picture for `drag` or `tap` with its own `action`. The page draws keys, a finger or a gamepad to match the visitor. |
 | `phases`, `touchHintPhases`, `finale` | Match the phase IDs in the canvas events. Keep each goal to one line. List phases where sliding makes sense. Ending scenes are marked by the game (`"finale": true` on the phase event), so `finale` is only needed for extra phases the page should treat as an ending. |
-| `scenes` | Optional phases where the game is between worlds, each with a picture, e.g. `{ toRace: raceImage }`. The page covers the game with that picture and the phase's goal text until the next phase, so visitors don't see the hand-over. |
+| `scenes` | Optional phases where the game is between worlds, each with a picture, e.g. `{ toRace: 'race' }` (an `art` name). The page covers the game with that picture and the phase's goal text until the next phase, so visitors don't see the hand-over. |
 | `result`, `timeUp` | The optional result function receives the game's result object. Return a headline, message and optional badge with a colour and label. Use `timeUp` for a custom timeout headline and message. |
 | `options` | Optional limits for this scenario, in whole seconds: `{ timeLimit: 150, idleTimeout: 45, laps: 1, buildTime: 60 }`. Leave a key out to keep the game's default for that scenario (time limit, 60 s idle, its laps, 90 s of building before the game helps). Update `duration` to match. |
 
 After edits, preview at 375 × 667, 667 × 375 and 555 × 760 with Graphics visible and both presets selected
 in turn. Try keyboard and touch on a tablet and a large screen. Check the longest title and goal, the badge
 and QR code, idle and timeout returns, and both buttons on the result. The page uses system
-fonts and local assets. Reduced motion disables the spinner animation, screen fade and moving return bar.
+fonts and local assets. Reduced motion disables the moving control drawings, the spinner
+animation, the screen fade and the moving return bar.
 
 ## Adding a scenario
 
@@ -132,21 +139,18 @@ fonts and local assets. Reduced motion disables the spinner animation, screen fa
    `HandleRaceStart`). Call `Cover` for a phase listed in the page's `scenes`, like `toRace`. The next `Playing`
    shows the game again the same way.
 2. Add the matching ID in `src/scenarios.js`. Copy the closest existing entry and change its data. For example,
-   the race can use this complete entry with the existing imports and helpers.
+   the race can use this complete entry with the existing helpers.
 
 ```js
 {
     id: 'jetski-race',
     title: 'Jet ski race',
     blurb: 'One lap, two rivals, one finish line.',
-    image: raceImage,
+    art: 'race',
     crop: '50% 68%',
     brick: bricks.blue,
     duration: 'About 2 minutes',
-    intro: [
-        'Your jet ski is fuelled up and waiting at the start.',
-        'Follow the buoys and try to beat the other two racers to the finish line.'
-    ],
+    intro: 'Your jet ski is waiting at the start. Follow the buoys and try to beat the other two racers to the finish line.',
     controls: drive,
     touchHintPhases: ['race'],
     phases: { race: 'Follow the buoys', raceResult: 'Finish!' },

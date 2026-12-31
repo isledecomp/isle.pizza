@@ -1,9 +1,12 @@
 <script>
     import Icon from './Icon.svelte';
     import logo from './images/logo.webp';
+    import Picture from './Picture.svelte';
+    import { getMode } from './modes.js';
     import qrImage from './images/isle-pizza-qr.svg';
 
-    let { ending, remaining, seconds, replay, back } = $props();
+    let { ending, remaining, seconds, next, play, replay, back } = $props();
+    const mode = getMode();
     let left = $derived(Math.min(seconds, Math.ceil(remaining / 1000)));
 </script>
 
@@ -25,9 +28,16 @@
                 <button class="secondary" onclick={back}><Icon name="back" />All games</button>
             </div>
         </div>
-        <div class="take-home">
-            <img class="qr" src={qrImage} alt="Scan to play at isle.pizza" />
-            <p>Play the whole game for free at <strong>isle.pizza</strong></p>
+        <div class="more">
+            <button class="next" style:--brick={next.brick.color} style:--ink={next.brick.ink} onclick={() => play(next.id)}>
+                <span class="next-art"><Picture scenario={next} {mode} /></span>
+                <span class="next-text"><span>Try next</span>{next.title}</span>
+                <Icon name="next" />
+            </button>
+            <div class="take-home">
+                <img class="qr" src={qrImage} alt="Scan to play at isle.pizza" />
+                <p>Play the whole game for free at <strong>isle.pizza</strong></p>
+            </div>
         </div>
     {:else}
         <div class="error" role="alert">
@@ -121,6 +131,44 @@
         margin-top: 1.5em;
     }
 
+    .more {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: stretch;
+        justify-content: center;
+        gap: 1.4em;
+    }
+
+    .next {
+        display: flex;
+        align-items: center;
+        gap: .9em;
+        padding: .5em 1em .7em .5em;
+        border-radius: 1em;
+        text-align: left;
+        color: var(--ink);
+        background: var(--brick);
+        box-shadow: inset 0 .14em #ffffff59, inset 0 -.3em #00102938, 0 .3em .5em #00122955;
+    }
+
+    .next-art {
+        width: 8.6em;
+        height: 6.45em;
+        border-radius: .6em;
+    }
+
+    .next-text {
+        max-width: 9.5em;
+        font: bold 1.25em/1.18 var(--display-font);
+        text-wrap: balance;
+    }
+
+    .next-text span {
+        display: block;
+        margin-bottom: .3em;
+        font: bold .72em Arial, sans-serif;
+    }
+
     .take-home {
         background: var(--navy);
         padding: .85em 1.35em .85em .85em;
@@ -177,14 +225,26 @@
             animation: arrive .25s ease-out;
         }
 
+        .prize {
+            animation: drop .7s .15s cubic-bezier(.3, 1.5, .6, 1) backwards;
+        }
+
         @keyframes arrive {
             from { opacity: 0; }
+        }
+
+        @keyframes drop {
+            from { transform: translateY(-3em) rotate(-14deg); opacity: 0; }
         }
     }
 
     @media (max-aspect-ratio: 1/1) {
         .ending { font-size: max(17px, min(3.3dvw, 2.5dvh)); }
         h1 { font-size: 2.7em; }
+    }
+
+    @media (max-width: 620px), (max-height: 760px) {
+        .next { display: none; }
     }
 
     @media (max-width: 620px), (max-height: 480px) {

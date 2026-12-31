@@ -28,6 +28,7 @@ body {
     text-size-adjust: 100%;
     user-select: none;
     -webkit-user-select: none;
+    touch-action: manipulation;
 }
 
 button {
@@ -54,6 +55,7 @@ button:active {
     inset: 0;
     box-sizing: border-box;
     pointer-events: auto;
+    touch-action: pan-y;
     color: var(--text);
     background: radial-gradient(ellipse at center, #103563ce, transparent 83%), var(--plate);
 }
